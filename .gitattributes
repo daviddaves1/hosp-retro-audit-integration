@@ -1,0 +1,9 @@
+# Fim de linha LF no repositório e na cópia de trabalho, inclusive no Windows.
+# Scripts .sh com CRLF quebram dentro dos containers Linux ("bad interpreter").
+* text=auto eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+
+*.png binary
+*.jpg binary
+*.pdf binary
