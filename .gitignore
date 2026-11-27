@@ -15,9 +15,12 @@ Thumbs.db
 *.pem
 *.key
 *.crt
+*.csr
+*.srl
 *.p12
 *.pfx
 secrets/
+infra/certs/
 
 # Logs e arquivos temporários
 logs/
@@ -36,10 +39,16 @@ ENV/
 .mypy_cache/
 .ruff_cache/
 .coverage
+coverage.xml
+junit.xml
 htmlcov/
 dist/
 build/
 *.egg-info/
+
+# Artefatos gerados pelo CI
+requirements.lock.txt
+sbom.cdx.json
 
 # Node.js / TypeScript
 node_modules/

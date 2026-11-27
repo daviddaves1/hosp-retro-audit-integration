@@ -1,0 +1,4204 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "HospAudit — pré-auditoria de contas hospitalares",
+    "description": "Integração hospital × operadora para auditoria retrospectiva antes do XML TISS. Autenticação OAuth2 (Bearer JWT); perfis HOSPITAL, AUDITOR, GESTOR e OPERADORA.",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/v1/accounts": {
+      "post": {
+        "tags": [
+          "recepção (hospital)"
+        ],
+        "summary": "Recebe a conta fechada no formato canônico (RF01/RF02)",
+        "operationId": "submit_account_api_v1_accounts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountAccepted"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Reenvio idempotente"
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountRejection"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/adapters": {
+      "get": {
+        "tags": [
+          "recepção (hospital)"
+        ],
+        "summary": "Sistemas hospitalares e versões suportadas",
+        "operationId": "list_adapters_api_v1_adapters_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "type": "object",
+                  "title": "Response List Adapters Api V1 Adapters Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/adapters/{system}/{version}/accounts": {
+      "post": {
+        "tags": [
+          "recepção (hospital)"
+        ],
+        "summary": "Recebe a conta no formato nativo do sistema hospitalar (RNF08)",
+        "operationId": "submit_native_account_api_v1_adapters__system___version__accounts_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "system",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9_-]{2,20}$",
+              "title": "System"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9A-Za-z._-]{1,20}$",
+              "title": "Version"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountAccepted"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounts/{account_id}/documents": {
+      "post": {
+        "tags": [
+          "recepção (hospital)"
+        ],
+        "summary": "Anexa documento de suporte (evolução, relatório cirúrgico) sem expor o prontuário (RF14)",
+        "operationId": "upload_document_api_v1_accounts__account_id__documents_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_document_api_v1_accounts__account_id__documents_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/provider/accounts": {
+      "get": {
+        "tags": [
+          "portal do hospital"
+        ],
+        "summary": "List Accounts",
+        "operationId": "list_accounts_api_v1_provider_accounts_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AccountStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProviderAccountView"
+                  },
+                  "title": "Response List Accounts Api V1 Provider Accounts Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/provider/accounts/{account_id}": {
+      "get": {
+        "tags": [
+          "portal do hospital"
+        ],
+        "summary": "Get Account",
+        "operationId": "get_account_api_v1_provider_accounts__account_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderAccountView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/provider/glosas/{glosa_id}/accept": {
+      "post": {
+        "tags": [
+          "portal do hospital"
+        ],
+        "summary": "Aceita a glosa",
+        "operationId": "accept_api_v1_provider_glosas__glosa_id__accept_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "glosa_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Glosa Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlosaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/provider/glosas/{glosa_id}/contest": {
+      "post": {
+        "tags": [
+          "portal do hospital"
+        ],
+        "summary": "Contesta a glosa com argumento e anexos",
+        "operationId": "contest_api_v1_provider_glosas__glosa_id__contest_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "glosa_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Glosa Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_contest_api_v1_provider_glosas__glosa_id__contest_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlosaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/provider/accounts/{account_id}/result": {
+      "get": {
+        "tags": [
+          "portal do hospital"
+        ],
+        "summary": "Resultado consolidado",
+        "operationId": "result_api_v1_provider_accounts__account_id__result_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsolidatedResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/provider/notifications": {
+      "get": {
+        "tags": [
+          "portal do hospital"
+        ],
+        "summary": "Notificações pendentes (alternativa ao webhook)",
+        "operationId": "notifications_api_v1_provider_notifications_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "pending_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Pending Only"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "title": "Response Notifications Api V1 Provider Notifications Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/provider/notifications/{notification_id}/ack": {
+      "post": {
+        "tags": [
+          "portal do hospital"
+        ],
+        "summary": "Ack",
+        "operationId": "ack_api_v1_provider_notifications__notification_id__ack_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "notification_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Notification Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audit/queue": {
+      "get": {
+        "tags": [
+          "auditoria (operadora)"
+        ],
+        "summary": "Fila priorizada por prazo e valor",
+        "operationId": "get_queue_api_v1_audit_queue_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AccountStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "mine",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Mine"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QueueEntry"
+                  },
+                  "title": "Response Get Queue Api V1 Audit Queue Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audit/accounts/{account_id}/claim": {
+      "post": {
+        "tags": [
+          "auditoria (operadora)"
+        ],
+        "summary": "Assume a conta para revisão",
+        "operationId": "claim_api_v1_audit_accounts__account_id__claim_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Claim Api V1 Audit Accounts  Account Id  Claim Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audit/accounts/{account_id}/release": {
+      "post": {
+        "tags": [
+          "auditoria (operadora)"
+        ],
+        "summary": "Devolve a conta à fila",
+        "operationId": "release_api_v1_audit_accounts__account_id__release_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Release Api V1 Audit Accounts  Account Id  Release Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audit/accounts/{account_id}": {
+      "get": {
+        "tags": [
+          "auditoria (operadora)"
+        ],
+        "summary": "Conta com itens, ocorrências e glosas",
+        "operationId": "detail_api_v1_audit_accounts__account_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audit/accounts/{account_id}/documents/{document_id}": {
+      "get": {
+        "tags": [
+          "auditoria (operadora)"
+        ],
+        "summary": "Baixa um documento de suporte",
+        "operationId": "download_document_api_v1_audit_accounts__account_id__documents__document_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          },
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audit/findings/{finding_id}/decision": {
+      "post": {
+        "tags": [
+          "auditoria (operadora)"
+        ],
+        "summary": "Confirma ou descarta ocorrência",
+        "operationId": "decide_api_v1_audit_findings__finding_id__decision_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "finding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Finding Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindingDecisionIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audit/accounts/{account_id}/glosas": {
+      "post": {
+        "tags": [
+          "auditoria (operadora)"
+        ],
+        "summary": "Glosa manual",
+        "operationId": "manual_glosa_api_v1_audit_accounts__account_id__glosas_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualGlosaIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlosaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audit/accounts/{account_id}/complete-review": {
+      "post": {
+        "tags": [
+          "auditoria (operadora)"
+        ],
+        "summary": "Conclui a revisão e notifica o hospital",
+        "operationId": "complete_review_api_v1_audit_accounts__account_id__complete_review_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Complete Review Api V1 Audit Accounts  Account Id  Complete Review Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audit/glosas/{glosa_id}/reply": {
+      "post": {
+        "tags": [
+          "auditoria (operadora)"
+        ],
+        "summary": "Responde à contestação do hospital",
+        "operationId": "reply_api_v1_audit_glosas__glosa_id__reply_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "glosa_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Glosa Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContestationReplyIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlosaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audit/alerts": {
+      "get": {
+        "tags": [
+          "auditoria (operadora)"
+        ],
+        "summary": "Contas próximas da data limite de pagamento",
+        "operationId": "alerts_api_v1_audit_alerts_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response Alerts Api V1 Audit Alerts Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rules/kinds": {
+      "get": {
+        "tags": [
+          "regras de auditoria"
+        ],
+        "summary": "Tipos de regra e o schema dos parâmetros",
+        "operationId": "list_kinds_api_v1_rules_kinds_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response List Kinds Api V1 Rules Kinds Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rules": {
+      "get": {
+        "tags": [
+          "regras de auditoria"
+        ],
+        "summary": "List Rules",
+        "operationId": "list_rules_api_v1_rules_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "active_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Active Only"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RuleOut"
+                  },
+                  "title": "Response List Rules Api V1 Rules Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "regras de auditoria"
+        ],
+        "summary": "Cria uma regra (versão 1)",
+        "operationId": "create_rule_api_v1_rules_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rules/{rule_id}/versions": {
+      "post": {
+        "tags": [
+          "regras de auditoria"
+        ],
+        "summary": "Publica nova versão",
+        "operationId": "new_version_api_v1_rules__rule_id__versions_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Rule Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rules/{rule_id}/deactivate": {
+      "post": {
+        "tags": [
+          "regras de auditoria"
+        ],
+        "summary": "Desativa a regra (histórico preservado)",
+        "operationId": "deactivate_api_v1_rules__rule_id__deactivate_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Rule Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operadora/contracts/{code}": {
+      "put": {
+        "tags": [
+          "integração da operadora"
+        ],
+        "summary": "Cadastra/atualiza contrato e a precedência de regras (RN04)",
+        "operationId": "put_contract_api_v1_operadora_contracts__code__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9A-Za-z._-]{1,64}$",
+              "title": "Code"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Put Contract Api V1 Operadora Contracts  Code  Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operadora/cards": {
+      "put": {
+        "tags": [
+          "integração da operadora"
+        ],
+        "summary": "Vincula carteirinhas (pseudonimizadas na entrada) a contratos",
+        "operationId": "put_cards_api_v1_operadora_cards_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object",
+                  "title": "Response Put Cards Api V1 Operadora Cards Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/operadora/authorizations": {
+      "put": {
+        "tags": [
+          "integração da operadora"
+        ],
+        "summary": "Registra a guia autorizada com itens e validade (RF04)",
+        "operationId": "put_authorization_api_v1_operadora_authorizations_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorizationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Put Authorization Api V1 Operadora Authorizations Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/operadora/xml-conference": {
+      "post": {
+        "tags": [
+          "integração da operadora"
+        ],
+        "summary": "Confere o XML TISS recebido contra o resultado da auditoria (RF18)",
+        "operationId": "xml_conference_api_v1_operadora_xml_conference_post",
+        "requestBody": {
+          "content": {
+            "application/xml": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/XmlConferenceOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/operadora/accounts/{account_id}/payment": {
+      "post": {
+        "tags": [
+          "integração da operadora"
+        ],
+        "summary": "Registra o pagamento (marco final do RF19)",
+        "operationId": "payment_api_v1_operadora_accounts__account_id__payment_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Payment Api V1 Operadora Accounts  Account Id  Payment Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/summary": {
+      "get": {
+        "tags": [
+          "indicadores"
+        ],
+        "summary": "Glosa por tipo, tempos de faturamento e volume por auditor (RF20)",
+        "operationId": "get_summary_api_v1_analytics_summary_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "start",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Summary Api V1 Analytics Summary Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/comparison": {
+      "get": {
+        "tags": [
+          "indicadores"
+        ],
+        "summary": "Comparação com a linha de base do processo manual (RF21)",
+        "operationId": "get_comparison_api_v1_analytics_comparison_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "start",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "title": "Response Get Comparison Api V1 Analytics Comparison Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/baselines/{metric}": {
+      "put": {
+        "tags": [
+          "indicadores"
+        ],
+        "summary": "Registra a linha de base de uma métrica",
+        "operationId": "put_baseline_api_v1_analytics_baselines__metric__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "metric",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(glosa_rate_pct|avg_days_closing_to_payment|avg_days_closing_to_finalized)$",
+              "title": "Metric"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BaselineIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Put Baseline Api V1 Analytics Baselines  Metric  Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/hospitals": {
+      "post": {
+        "tags": [
+          "administração"
+        ],
+        "summary": "Cadastra prestador; o segredo do webhook aparece só agora",
+        "operationId": "create_hospital_api_v1_admin_hospitals_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HospitalIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Create Hospital Api V1 Admin Hospitals Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/hospitals/{code}": {
+      "patch": {
+        "tags": [
+          "administração"
+        ],
+        "summary": "Ativa/inativa prestador, troca webhook ou rotaciona o segredo",
+        "operationId": "patch_hospital_api_v1_admin_hospitals__code__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9A-Za-z._-]{1,64}$",
+              "title": "Code"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HospitalPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Patch Hospital Api V1 Admin Hospitals  Code  Patch"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/audit-log": {
+      "get": {
+        "tags": [
+          "administração"
+        ],
+        "summary": "Consulta a trilha de auditoria",
+        "operationId": "audit_log_api_v1_admin_audit_log_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "entity_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entity Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "title": "Response Audit Log Api V1 Admin Audit Log Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/audit-log/verify": {
+      "get": {
+        "tags": [
+          "administração"
+        ],
+        "summary": "Verifica a integridade da cadeia de hashes",
+        "operationId": "verify_api_v1_admin_audit_log_verify_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Verify Api V1 Admin Audit Log Verify Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/jobs/dead": {
+      "get": {
+        "tags": [
+          "administração"
+        ],
+        "summary": "Trabalhos que esgotaram as tentativas (contingência)",
+        "operationId": "dead_jobs_api_v1_admin_jobs_dead_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response Dead Jobs Api V1 Admin Jobs Dead Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/jobs/{job_id}/retry": {
+      "post": {
+        "tags": [
+          "administração"
+        ],
+        "summary": "Reenfileira um trabalho morto",
+        "operationId": "retry_api_v1_admin_jobs__job_id__retry_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Retry Api V1 Admin Jobs  Job Id  Retry Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AccountAccepted": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountStatus"
+          },
+          "duplicate": {
+            "type": "boolean",
+            "title": "Duplicate",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_id",
+          "status"
+        ],
+        "title": "AccountAccepted"
+      },
+      "AccountDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "hospital_code": {
+            "type": "string",
+            "title": "Hospital Code"
+          },
+          "external_id": {
+            "type": "string",
+            "title": "External Id"
+          },
+          "guide_number": {
+            "type": "string",
+            "title": "Guide Number"
+          },
+          "beneficiary_card_last4": {
+            "type": "string",
+            "title": "Beneficiary Card Last4"
+          },
+          "contract_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract Code"
+          },
+          "authorization_linked": {
+            "type": "boolean",
+            "title": "Authorization Linked"
+          },
+          "admission_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Admission At"
+          },
+          "discharge_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Discharge At"
+          },
+          "closed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Closed At"
+          },
+          "care_type": {
+            "type": "string",
+            "title": "Care Type"
+          },
+          "accommodation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accommodation"
+          },
+          "main_procedure_code": {
+            "type": "string",
+            "title": "Main Procedure Code"
+          },
+          "cid_code": {
+            "type": "string",
+            "title": "Cid Code"
+          },
+          "total_billed": {
+            "type": "string",
+            "title": "Total Billed"
+          },
+          "fees_outside_total": {
+            "type": "string",
+            "title": "Fees Outside Total"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountStatus"
+          },
+          "assigned_auditor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned Auditor"
+          },
+          "payment_deadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Deadline"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/FindingOut"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "glosas": {
+            "items": {
+              "$ref": "#/components/schemas/GlosaOut"
+            },
+            "type": "array",
+            "title": "Glosas"
+          },
+          "documents": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Documents"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "hospital_code",
+          "external_id",
+          "guide_number",
+          "beneficiary_card_last4",
+          "contract_code",
+          "authorization_linked",
+          "admission_at",
+          "discharge_at",
+          "closed_at",
+          "care_type",
+          "accommodation",
+          "main_procedure_code",
+          "cid_code",
+          "total_billed",
+          "fees_outside_total",
+          "status",
+          "assigned_auditor",
+          "payment_deadline",
+          "items",
+          "findings",
+          "glosas",
+          "documents"
+        ],
+        "title": "AccountDetail",
+        "description": "Visão do auditor: dados clínicos mínimos, beneficiário só pelos 4 últimos dígitos (RNF04)."
+      },
+      "AccountIn": {
+        "properties": {
+          "external_id": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z.\\-/ ]{3,40}$",
+            "title": "External Id",
+            "description": "Número da conta no sistema do hospital"
+          },
+          "guide_number": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z.\\-/ ]{3,40}$",
+            "title": "Guide Number",
+            "description": "Número da guia TISS autorizada"
+          },
+          "beneficiary_card_number": {
+            "type": "string",
+            "pattern": "^[0-9 .\\-]{8,30}$",
+            "title": "Beneficiary Card Number",
+            "description": "Carteirinha; pseudonimizada na entrada"
+          },
+          "patient_ref": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z.\\-/ ]{3,40}$",
+            "title": "Patient Ref",
+            "description": "Prontuário/atendimento; pseudonimizado na entrada"
+          },
+          "admission_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Admission At"
+          },
+          "discharge_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Discharge At"
+          },
+          "closed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Closed At"
+          },
+          "care_type": {
+            "type": "string",
+            "enum": [
+              "INTERNACAO",
+              "AMBULATORIAL",
+              "URGENCIA"
+            ],
+            "title": "Care Type",
+            "default": "INTERNACAO"
+          },
+          "accommodation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accommodation"
+          },
+          "main_procedure_code": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z.\\-]{1,20}$",
+            "title": "Main Procedure Code"
+          },
+          "cid_code": {
+            "type": "string",
+            "pattern": "^[A-Z][0-9]{2}(\\.?[0-9A-Z]{1,2})?$",
+            "title": "Cid Code"
+          },
+          "declared_total": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Declared Total",
+            "description": "Total geral declarado pelo hospital (sem honorários à parte)"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AccountItemIn"
+            },
+            "type": "array",
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "external_id",
+          "guide_number",
+          "beneficiary_card_number",
+          "patient_ref",
+          "admission_at",
+          "discharge_at",
+          "closed_at",
+          "main_procedure_code",
+          "cid_code",
+          "declared_total",
+          "items"
+        ],
+        "title": "AccountIn"
+      },
+      "AccountItemIn": {
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 1.0,
+            "title": "Seq"
+          },
+          "category": {
+            "$ref": "#/components/schemas/ItemCategory"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z.\\-]{1,20}$",
+            "title": "Code"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Description"
+          },
+          "performed_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Performed On"
+          },
+          "sector": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sector"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Unit Price"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Total"
+          },
+          "professional_role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Professional Role"
+          },
+          "professional_council_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Za-z\\-/]{1,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Professional Council Id"
+          },
+          "access_route": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "U",
+                  "M",
+                  "D"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Route",
+            "description": "Via de acesso do honorário: U=única, M=múltipla, D=diferente"
+          },
+          "counts_in_total": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counts In Total",
+            "description": "Se o item entra no total geral. Padrão: honorários conveniados não entram (são pagos à parte)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "seq",
+          "category",
+          "code",
+          "description",
+          "performed_on",
+          "quantity",
+          "unit_price",
+          "total"
+        ],
+        "title": "AccountItemIn"
+      },
+      "AccountRejection": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountStatus"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_id",
+          "status",
+          "reasons"
+        ],
+        "title": "AccountRejection"
+      },
+      "AccountStatus": {
+        "type": "string",
+        "enum": [
+          "RECEIVED",
+          "REJECTED",
+          "PENDING_REVIEW",
+          "AWAITING_PROVIDER",
+          "CONTESTED",
+          "FINALIZED",
+          "XML_CONFERRED",
+          "XML_DIVERGENT",
+          "PAID"
+        ],
+        "title": "AccountStatus"
+      },
+      "AuthorizationIn": {
+        "properties": {
+          "hospital_code": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z._-]{1,64}$",
+            "title": "Hospital Code"
+          },
+          "guide_number": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z.\\-/ ]{3,40}$",
+            "title": "Guide Number"
+          },
+          "card_number": {
+            "type": "string",
+            "pattern": "^[0-9 .\\-]{8,30}$",
+            "title": "Card Number"
+          },
+          "contract_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Za-z._-]{1,64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract Code"
+          },
+          "valid_until": {
+            "type": "string",
+            "format": "date",
+            "title": "Valid Until"
+          },
+          "authorized_items": {
+            "items": {
+              "$ref": "#/components/schemas/AuthorizedItem"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Authorized Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "hospital_code",
+          "guide_number",
+          "card_number",
+          "valid_until",
+          "authorized_items"
+        ],
+        "title": "AuthorizationIn"
+      },
+      "AuthorizedItem": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z.\\-]{1,20}$",
+            "title": "Code"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Quantity",
+            "default": "1"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "AuthorizedItem"
+      },
+      "BaselineIn": {
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Unit"
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 3,
+            "title": "Source"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "value",
+          "unit",
+          "source"
+        ],
+        "title": "BaselineIn"
+      },
+      "Body_contest_api_v1_provider_glosas__glosa_id__contest_post": {
+        "properties": {
+          "argument": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Argument"
+          },
+          "files": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "contentMediaType": "application/octet-stream"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "argument"
+        ],
+        "title": "Body_contest_api_v1_provider_glosas__glosa_id__contest_post"
+      },
+      "Body_upload_document_api_v1_accounts__account_id__documents_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_document_api_v1_accounts__account_id__documents_post"
+      },
+      "CardIn": {
+        "properties": {
+          "card_number": {
+            "type": "string",
+            "pattern": "^[0-9 .\\-]{8,30}$",
+            "title": "Card Number"
+          },
+          "contract_code": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z._-]{1,64}$",
+            "title": "Contract Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "card_number",
+          "contract_code"
+        ],
+        "title": "CardIn"
+      },
+      "CardsIn": {
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/CardIn"
+            },
+            "type": "array",
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Cards"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cards"
+        ],
+        "title": "CardsIn"
+      },
+      "ConsolidatedResult": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "external_id": {
+            "type": "string",
+            "title": "External Id"
+          },
+          "guide_number": {
+            "type": "string",
+            "title": "Guide Number"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountStatus"
+          },
+          "total_billed": {
+            "type": "string",
+            "title": "Total Billed"
+          },
+          "total_glosa": {
+            "type": "string",
+            "title": "Total Glosa"
+          },
+          "total_approved": {
+            "type": "string",
+            "title": "Total Approved"
+          },
+          "fees_billed": {
+            "type": "string",
+            "title": "Fees Billed"
+          },
+          "fees_glosa": {
+            "type": "string",
+            "title": "Fees Glosa"
+          },
+          "fees_approved": {
+            "type": "string",
+            "title": "Fees Approved"
+          },
+          "account_level_glosa": {
+            "type": "string",
+            "title": "Account Level Glosa"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ResultLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "glosas": {
+            "items": {
+              "$ref": "#/components/schemas/GlosaOut"
+            },
+            "type": "array",
+            "title": "Glosas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_id",
+          "external_id",
+          "guide_number",
+          "status",
+          "total_billed",
+          "total_glosa",
+          "total_approved",
+          "fees_billed",
+          "fees_glosa",
+          "fees_approved",
+          "account_level_glosa",
+          "lines",
+          "glosas"
+        ],
+        "title": "ConsolidatedResult",
+        "description": "Resultado final para o hospital gerar o XML TISS já ajustado (RF17)."
+      },
+      "ContestationDecision": {
+        "type": "string",
+        "enum": [
+          "MAINTAIN",
+          "REVERSE"
+        ],
+        "title": "ContestationDecision"
+      },
+      "ContestationOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "argument": {
+            "type": "string",
+            "title": "Argument"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "reply": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContestationDecision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "replied_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replied By"
+          },
+          "replied_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replied At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "argument",
+          "created_by",
+          "created_at",
+          "reply",
+          "decision",
+          "replied_by",
+          "replied_at"
+        ],
+        "title": "ContestationOut"
+      },
+      "ContestationReplyIn": {
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/ContestationDecision"
+          },
+          "reply": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 10,
+            "title": "Reply"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "decision",
+          "reply"
+        ],
+        "title": "ContestationReplyIn"
+      },
+      "ContractIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 2,
+            "title": "Name"
+          },
+          "precedence": {
+            "$ref": "#/components/schemas/RulePrecedence",
+            "default": "OPERATOR_FIRST"
+          },
+          "payment_deadline_days": {
+            "type": "integer",
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Payment Deadline Days",
+            "default": 30
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ContractIn"
+      },
+      "DocumentOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "content_type": {
+            "type": "string",
+            "title": "Content Type"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "filename",
+          "content_type",
+          "size_bytes",
+          "sha256",
+          "created_at"
+        ],
+        "title": "DocumentOut"
+      },
+      "FindingDecisionIn": {
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "CONFIRM",
+              "DISMISS"
+            ],
+            "title": "Decision"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 10,
+            "title": "Note"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "glosa_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GlosaType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "decision",
+          "note"
+        ],
+        "title": "FindingDecisionIn"
+      },
+      "FindingOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "rule_code": {
+            "type": "string",
+            "title": "Rule Code"
+          },
+          "rule_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Version"
+          },
+          "source": {
+            "$ref": "#/components/schemas/FindingSource"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "glosa_type": {
+            "$ref": "#/components/schemas/GlosaType"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "evidence": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Evidence"
+          },
+          "suggested_amount": {
+            "type": "string",
+            "title": "Suggested Amount"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FindingStatus"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decision_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "item_id",
+          "rule_code",
+          "rule_version",
+          "source",
+          "severity",
+          "glosa_type",
+          "message",
+          "evidence",
+          "suggested_amount",
+          "status",
+          "decided_by",
+          "decided_at",
+          "decision_note"
+        ],
+        "title": "FindingOut"
+      },
+      "FindingSource": {
+        "type": "string",
+        "enum": [
+          "RULE",
+          "AI"
+        ],
+        "title": "FindingSource"
+      },
+      "FindingStatus": {
+        "type": "string",
+        "enum": [
+          "OPEN",
+          "AUTO_APPLIED",
+          "CONFIRMED",
+          "DISMISSED"
+        ],
+        "title": "FindingStatus"
+      },
+      "GlosaOrigin": {
+        "type": "string",
+        "enum": [
+          "AUTO_FATAL",
+          "AUDITOR_CONFIRMED",
+          "AUDITOR_MANUAL"
+        ],
+        "title": "GlosaOrigin"
+      },
+      "GlosaOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/GlosaOrigin"
+          },
+          "glosa_type": {
+            "$ref": "#/components/schemas/GlosaType"
+          },
+          "rule_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Code"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "status": {
+            "$ref": "#/components/schemas/GlosaStatus"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "contestations": {
+            "items": {
+              "$ref": "#/components/schemas/ContestationOut"
+            },
+            "type": "array",
+            "title": "Contestations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "item_id",
+          "origin",
+          "glosa_type",
+          "rule_code",
+          "amount",
+          "reason",
+          "status",
+          "created_by",
+          "created_at",
+          "contestations"
+        ],
+        "title": "GlosaOut"
+      },
+      "GlosaStatus": {
+        "type": "string",
+        "enum": [
+          "NOTIFIED",
+          "ACCEPTED",
+          "CONTESTED",
+          "MAINTAINED",
+          "REVERSED"
+        ],
+        "title": "GlosaStatus"
+      },
+      "GlosaType": {
+        "type": "string",
+        "enum": [
+          "ADMINISTRATIVA",
+          "ASSISTENCIAL"
+        ],
+        "title": "GlosaType"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HospitalIn": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z._-]{1,64}$",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 2,
+            "title": "Name"
+          },
+          "webhook_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webhook Url"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "HospitalIn"
+      },
+      "HospitalPatch": {
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          },
+          "webhook_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webhook Url"
+          },
+          "rotate_webhook_secret": {
+            "type": "boolean",
+            "title": "Rotate Webhook Secret",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "HospitalPatch"
+      },
+      "ItemCategory": {
+        "type": "string",
+        "enum": [
+          "HONORARIO",
+          "OPME",
+          "TAXA",
+          "DIARIA",
+          "MATERIAL",
+          "MEDICAMENTO",
+          "PROCEDIMENTO"
+        ],
+        "title": "ItemCategory"
+      },
+      "ItemOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "seq": {
+            "type": "integer",
+            "title": "Seq"
+          },
+          "category": {
+            "$ref": "#/components/schemas/ItemCategory"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "performed_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Performed On"
+          },
+          "sector": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sector"
+          },
+          "quantity": {
+            "type": "string",
+            "title": "Quantity"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "unit_price": {
+            "type": "string",
+            "title": "Unit Price"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          },
+          "professional_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Professional Role"
+          },
+          "access_route": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Route"
+          },
+          "counts_in_total": {
+            "type": "boolean",
+            "title": "Counts In Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "seq",
+          "category",
+          "code",
+          "description",
+          "performed_on",
+          "sector",
+          "quantity",
+          "unit",
+          "unit_price",
+          "total",
+          "professional_role",
+          "access_route",
+          "counts_in_total"
+        ],
+        "title": "ItemOut"
+      },
+      "ManualGlosaIn": {
+        "properties": {
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "glosa_type": {
+            "$ref": "#/components/schemas/GlosaType"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 10,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "amount",
+          "glosa_type",
+          "reason"
+        ],
+        "title": "ManualGlosaIn"
+      },
+      "PaymentIn": {
+        "properties": {
+          "paid_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Paid At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "paid_at"
+        ],
+        "title": "PaymentIn"
+      },
+      "ProviderAccountView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "external_id": {
+            "type": "string",
+            "title": "External Id"
+          },
+          "guide_number": {
+            "type": "string",
+            "title": "Guide Number"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountStatus"
+          },
+          "total_billed": {
+            "type": "string",
+            "title": "Total Billed"
+          },
+          "rejection_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Rejection Reasons"
+          },
+          "glosas": {
+            "items": {
+              "$ref": "#/components/schemas/GlosaOut"
+            },
+            "type": "array",
+            "title": "Glosas"
+          },
+          "payment_deadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Deadline"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "external_id",
+          "guide_number",
+          "status",
+          "total_billed",
+          "rejection_reasons",
+          "glosas",
+          "payment_deadline"
+        ],
+        "title": "ProviderAccountView"
+      },
+      "QueueEntry": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "hospital_code": {
+            "type": "string",
+            "title": "Hospital Code"
+          },
+          "external_id": {
+            "type": "string",
+            "title": "External Id"
+          },
+          "guide_number": {
+            "type": "string",
+            "title": "Guide Number"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountStatus"
+          },
+          "total_billed": {
+            "type": "string",
+            "title": "Total Billed"
+          },
+          "payment_deadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Deadline"
+          },
+          "open_findings": {
+            "type": "integer",
+            "title": "Open Findings"
+          },
+          "contested_glosas": {
+            "type": "integer",
+            "title": "Contested Glosas"
+          },
+          "assigned_auditor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned Auditor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_id",
+          "hospital_code",
+          "external_id",
+          "guide_number",
+          "status",
+          "total_billed",
+          "payment_deadline",
+          "open_findings",
+          "contested_glosas",
+          "assigned_auditor"
+        ],
+        "title": "QueueEntry"
+      },
+      "ResultLine": {
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Item Id"
+          },
+          "seq": {
+            "type": "integer",
+            "title": "Seq"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "category": {
+            "$ref": "#/components/schemas/ItemCategory"
+          },
+          "billed": {
+            "type": "string",
+            "title": "Billed"
+          },
+          "glosa": {
+            "type": "string",
+            "title": "Glosa"
+          },
+          "approved": {
+            "type": "string",
+            "title": "Approved"
+          },
+          "counts_in_total": {
+            "type": "boolean",
+            "title": "Counts In Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "seq",
+          "code",
+          "category",
+          "billed",
+          "glosa",
+          "approved",
+          "counts_in_total"
+        ],
+        "title": "ResultLine"
+      },
+      "RuleBody": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 3,
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Params"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "glosa_type": {
+            "$ref": "#/components/schemas/GlosaType"
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Valid From"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "severity",
+          "glosa_type",
+          "valid_from"
+        ],
+        "title": "RuleBody"
+      },
+      "RuleCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 3,
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Params"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "glosa_type": {
+            "$ref": "#/components/schemas/GlosaType"
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Valid From"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{2,63}$",
+            "title": "Code"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/RuleScope"
+          },
+          "contract_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "severity",
+          "glosa_type",
+          "valid_from",
+          "code",
+          "scope"
+        ],
+        "title": "RuleCreate"
+      },
+      "RuleOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Params"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "glosa_type": {
+            "$ref": "#/components/schemas/GlosaType"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/RuleScope"
+          },
+          "contract_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract Id"
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Valid From"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "version",
+          "name",
+          "description",
+          "kind",
+          "params",
+          "severity",
+          "glosa_type",
+          "scope",
+          "contract_id",
+          "valid_from",
+          "valid_to",
+          "active",
+          "created_by",
+          "created_at"
+        ],
+        "title": "RuleOut"
+      },
+      "RulePrecedence": {
+        "type": "string",
+        "enum": [
+          "OPERATOR_FIRST",
+          "NATIONAL_FIRST"
+        ],
+        "title": "RulePrecedence",
+        "description": "Define, por contrato, qual regra vale quando a local e a nacional divergem (RN04)."
+      },
+      "RuleScope": {
+        "type": "string",
+        "enum": [
+          "NATIONAL",
+          "OPERATOR",
+          "CONTRACT"
+        ],
+        "title": "RuleScope"
+      },
+      "Severity": {
+        "type": "string",
+        "enum": [
+          "FATAL",
+          "NON_FATAL"
+        ],
+        "title": "Severity"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "XmlConferenceOut": {
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Account Id"
+          },
+          "result": {
+            "$ref": "#/components/schemas/XmlConferenceResult"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountStatus"
+          },
+          "divergences": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Divergences"
+          },
+          "conferred_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Conferred At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_id",
+          "result",
+          "status",
+          "divergences",
+          "conferred_at"
+        ],
+        "title": "XmlConferenceOut"
+      },
+      "XmlConferenceResult": {
+        "type": "string",
+        "enum": [
+          "OK",
+          "DIVERGENT"
+        ],
+        "title": "XmlConferenceResult"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}
