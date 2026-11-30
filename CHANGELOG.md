@@ -13,6 +13,9 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 - A carga inicial (`python -m hospaudit.seed`) só aceita um arquivo `.json` existente.
 - Instalação de dependências endurecida no CI e na imagem: `uv sync --locked --no-build --no-install-project` e `uv run --locked --no-build --no-sync` (lock obrigatório, nenhum pacote compilado a partir do código-fonte).
 
+### Fixed
+- Versão mínima do FastAPI sobe para 0.121: `Depends(..., scope="function")`, usado em `db.py`, não existe nas versões anteriores que o `pyproject.toml` ainda permitia.
+
 ### Changed
 - A imagem não empacota mais o projeto: o código vai para `/app/src` (`PYTHONPATH`) e o worker sobe com `python -m hospaudit.queue.worker`.
 
