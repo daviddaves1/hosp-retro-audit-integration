@@ -20,9 +20,13 @@ FROM ${PYTHON_IMAGE} AS runtime
 LABEL org.opencontainers.image.title="hospaudit" \
       org.opencontainers.image.description="Pré-auditoria de contas hospitalares antes do XML TISS" \
       org.opencontainers.image.licenses="MIT"
+# O pip (e o urllib3 que ele traz embutido) não é usado em execução: as dependências já estão no
+# /opt/venv montado pelo uv. Removê-lo elimina CVEs da imagem base e reduz a superfície de ataque.
 RUN groupadd --gid 10001 app \
     && useradd --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app \
-    && apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
+    && apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/* \
+    && python -m pip uninstall --yes pip setuptools wheel \
+    && rm -rf /usr/local/lib/python3.*/ensurepip /root/.cache
 WORKDIR /app
 COPY --from=build /opt/venv /opt/venv
 COPY alembic.ini ./
