@@ -18,7 +18,21 @@ updates:
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly }
+    ignore:
+      # O projeto fixa Python 3.13 (pyproject: >=3.13,<3.14); trocar de versão é decisão explícita.
+      - dependency-name: python
+        versions: [">=3.14"]
 
   - package-ecosystem: docker-compose
     directories: ["/infra", "/infra/deploy"]
     schedule: { interval: weekly }
+    ignore:
+      # Versão principal do PostgreSQL exige migração dos dados (pg_upgrade/dump): decisão planejada.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+      # nginx: só a linha estável (minor par). As linhas ímpares são a "mainline" de testes.
+      - dependency-name: nginx
+        versions: [">=1.29, <1.30", ">=1.31, <1.32", ">=1.33, <1.34", ">=1.35, <1.36"]
+      # Keycloak: versão principal muda o formato do realm; atualizar junto com o IdP de produção.
+      - dependency-name: "*keycloak"
+        update-types: ["version-update:semver-major"]

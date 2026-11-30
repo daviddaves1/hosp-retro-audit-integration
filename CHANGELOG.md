@@ -7,6 +7,19 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Unreleased]
 
+### Added (pipeline de CI/CD)
+- CI em todo push (qualquer branch) e em todo PR; a `main` e as tags passam pelo CD, que roda o CI completo antes de publicar.
+- Etapa "Subida da aplicação": o ambiente completo sobe no runner com Docker Compose e `infra/scripts/e2e_smoke.py` testa o fluxo real pelo gateway mTLS, com tokens do Keycloak (resultado no resumo da execução).
+- `infra/scripts/subida-e2e.sh` e `infra/scripts/gen-dev-env.sh` para repetir localmente o que o CI faz.
+- ADR-005 com a justificativa de Integração Contínua + Entrega Contínua.
+
+### Changed (pipeline de CI/CD)
+- Staging passa a ser o ambiente efêmero do CI; o deploy em produção (SSH) roda em tags `X.Y.Z` ou `vX.Y.Z`, com aprovação manual, e só quando `PRODUCTION_DEPLOY_ENABLED=true`.
+- Dependabot ignora versão principal do PostgreSQL e do Keycloak, Python 3.14+ e as linhas ímpares (mainline) do nginx.
+
+### Fixed (pipeline de CI/CD)
+- Certificados de desenvolvimento com extensões completas (keyUsage e identificadores de chave): clientes Python 3.13 recusavam a CA antiga.
+
 ### Security (análise estática do SonarQube Cloud sobre a 1.0.0)
 - `HOSPAUDIT_DATABASE_URL` deixa de ter valor padrão no código (era uma URL sem senha) e passa a ser `SecretStr`; staging e produção recusam subir sem ela.
 - Validação do JWT sem leitura prévia do cabeçalho não verificado: a lista de algoritmos do `jwt.decode` é o único filtro.
