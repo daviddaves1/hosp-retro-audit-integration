@@ -21,8 +21,10 @@ class Settings(BaseSettings):
 
     environment: Literal["development", "test", "staging", "production"] = "development"
 
-    database_url: str = Field(
-        default="postgresql+psycopg://hospaudit_app@localhost:5432/hospaudit",
+    # Sem valor padrão: a URL carrega a senha do banco e vem sempre do ambiente (compose, .env ou
+    # secret do servidor). SecretStr evita que ela apareça em repr/logs.
+    database_url: SecretStr | None = Field(
+        default=None,
         description="URL SQLAlchemy do PostgreSQL usado pela aplicação (usuário só com DML).",
     )
 
@@ -97,6 +99,8 @@ class Settings(BaseSettings):
             if len(decoded) != 32:
                 raise ValueError(f"HOSPAUDIT_{name.upper()} deve ter 32 bytes (256 bits)")
         if self.is_production_like:
+            if self.database_url is None:
+                raise ValueError(f"HOSPAUDIT_DATABASE_URL é obrigatória em {self.environment}")
             if self.allow_private_webhook_targets or self.allow_http_webhooks:
                 raise ValueError("webhooks HTTP ou para redes privadas não são permitidos em produção")
             if not self.oidc_issuer.startswith("https://"):

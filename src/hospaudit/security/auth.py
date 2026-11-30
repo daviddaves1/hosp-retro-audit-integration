@@ -64,9 +64,8 @@ class TokenVerifier:
         self._resolve_key = key_resolver
 
     def verify(self, token: str) -> dict[str, Any]:
-        header = jwt.get_unverified_header(token)
-        if header.get("alg") not in self._settings.oidc_allowed_algorithms:
-            raise jwt.InvalidAlgorithmError("algoritmo não permitido")
+        # A lista ``algorithms`` do decode é que barra none/HS256 (InvalidAlgorithmError); não há
+        # leitura do cabeçalho sem verificação antes dela.
         key = self._resolve_key(token)
         return jwt.decode(
             token,
