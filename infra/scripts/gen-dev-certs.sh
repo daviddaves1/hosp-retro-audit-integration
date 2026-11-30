@@ -9,8 +9,18 @@ OUT=certs
 mkdir -p "$OUT"
 umask 077
 
+# Extensões completas (keyUsage, identificadores de chave): clientes em modo estrito, como o
+# Python 3.13+, recusam uma CA sem keyUsage.
 openssl req -x509 -newkey rsa:3072 -sha256 -days 365 -nodes \
-  -keyout "$OUT/ca.key" -out "$OUT/ca.crt" -subj "/CN=HospAudit Dev CA"
+  -keyout "$OUT/ca.key" -out "$OUT/ca.crt" -subj "/CN=HospAudit Dev CA" \
+  -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
+  -addext "keyUsage=critical,keyCertSign,cRLSign" \
+  -addext "subjectKeyIdentifier=hash"
+
+COMUM="basicConstraints=critical,CA:FALSE
+keyUsage=critical,digitalSignature,keyEncipherment
+subjectKeyIdentifier=hash
+authorityKeyIdentifier=keyid,issuer"
 
 issue() {
   local name=$1 cn=$2 ext=$3
@@ -20,11 +30,15 @@ issue() {
   rm -f "$OUT/$name.csr"
 }
 
-issue server localhost "subjectAltName=DNS:localhost,IP:127.0.0.1
+issue server localhost "$COMUM
+subjectAltName=DNS:localhost,IP:127.0.0.1
 extendedKeyUsage=serverAuth"
-issue hosp-a HOSP-A "extendedKeyUsage=clientAuth"
-issue hosp-b HOSP-B "extendedKeyUsage=clientAuth"
-issue sgu sgu-integracao "extendedKeyUsage=clientAuth"
+issue hosp-a HOSP-A "$COMUM
+extendedKeyUsage=clientAuth"
+issue hosp-b HOSP-B "$COMUM
+extendedKeyUsage=clientAuth"
+issue sgu sgu-integracao "$COMUM
+extendedKeyUsage=clientAuth"
 
 chmod 644 "$OUT"/*.crt
 echo "Certificados gerados em infra/$OUT (CA, servidor, HOSP-A, HOSP-B, sgu-integracao)."
