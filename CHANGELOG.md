@@ -7,6 +7,17 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Unreleased]
 
+### Security (análise estática do SonarQube Cloud sobre a 1.0.0)
+- `HOSPAUDIT_DATABASE_URL` deixa de ter valor padrão no código (era uma URL sem senha) e passa a ser `SecretStr`; staging e produção recusam subir sem ela.
+- Validação do JWT sem leitura prévia do cabeçalho não verificado: a lista de algoritmos do `jwt.decode` é o único filtro.
+- A carga inicial (`python -m hospaudit.seed`) só aceita um arquivo `.json` existente.
+- Instalação de dependências endurecida no CI e na imagem: `uv sync --locked --no-build --no-install-project` e `uv run --locked --no-build --no-sync` (lock obrigatório, nenhum pacote compilado a partir do código-fonte).
+
+### Changed
+- A imagem não empacota mais o projeto: o código vai para `/app/src` (`PYTHONPATH`) e o worker sobe com `python -m hospaudit.queue.worker`.
+
+## [1.0.0]
+
 ### Added
 - Backend completo em Python 3.13 + FastAPI + PostgreSQL (`src/hospaudit`), cobrindo RF01–RF22 e RNF01–RNF12.
 - Recepção de contas no formato canônico e via adaptador Tasy (versões 2018 e 2021), com rejeição motivada e reenvio idempotente.

@@ -76,11 +76,19 @@ def load(session: Session, data: dict[str, Any]) -> dict[str, int]:
     return counts
 
 
+def _catalog_path(raw: str) -> Path:
+    """Valida o caminho do catálogo informado pelo operador (só arquivo .json existente)."""
+    path = Path(raw).resolve()
+    if path.suffix.lower() != ".json" or not path.is_file():
+        raise SystemExit("o catálogo deve ser um arquivo .json existente")
+    return path
+
+
 def main(argv: list[str] | None = None) -> None:
     args = argv if argv is not None else sys.argv[1:]
     if len(args) != 1:
         raise SystemExit("uso: python -m hospaudit.seed <arquivo.json>")
-    data = json.loads(Path(args[0]).read_text(encoding="utf-8"))
+    data = json.loads(_catalog_path(args[0]).read_text(encoding="utf-8"))
     with get_sessionmaker()() as session, session.begin():
         counts = load(session, data)
     print(json.dumps(counts))

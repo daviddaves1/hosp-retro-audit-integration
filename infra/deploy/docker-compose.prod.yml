@@ -39,7 +39,7 @@ services:
 
   worker:
     <<: *app
-    command: ["hospaudit-worker"]
+    command: ["python", "-m", "hospaudit.queue.worker"]
     healthcheck: { disable: true }
     restart: unless-stopped
     deploy:

@@ -10,11 +10,11 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PYTHON_DOWNLOADS=never \
     UV_PROJECT_ENVIRONMENT=/opt/venv
 WORKDIR /src
-# Dependências primeiro (camada em cache), travadas pelo uv.lock
-COPY pyproject.toml uv.lock README.md ./
-RUN uv sync --frozen --no-dev --no-install-project
-COPY src ./src
-RUN uv sync --frozen --no-dev --no-editable
+# Só as dependências travadas pelo uv.lock (com hashes), e só como wheels prontas: --locked falha se o
+# lock estiver desatualizado e --no-build proíbe compilar pacote a partir do código-fonte. O próprio
+# projeto não é empacotado: o código entra direto em /app/src (ver PYTHONPATH no estágio final).
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --no-dev --no-build --no-install-project
 
 FROM ${PYTHON_IMAGE} AS runtime
 LABEL org.opencontainers.image.title="hospaudit" \
@@ -29,10 +29,12 @@ RUN groupadd --gid 10001 app \
     && rm -rf /usr/local/lib/python3.*/ensurepip /root/.cache
 WORKDIR /app
 COPY --from=build /opt/venv /opt/venv
+COPY src ./src
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY infra/seed ./seed
 ENV PATH=/opt/venv/bin:$PATH \
+    PYTHONPATH=/app/src \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     HOSPAUDIT_ENVIRONMENT=production
