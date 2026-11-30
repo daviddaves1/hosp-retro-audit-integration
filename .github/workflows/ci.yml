@@ -1,0 +1,165 @@
+# Integração contínua: roda em todo PR e é reutilizada pelo CD como portão (push na main e tags).
+# Todas as actions são fixadas por SHA de commit (proteção da cadeia de suprimentos);
+# o Dependabot mantém os SHAs atualizados.
+name: CI
+
+on:
+  pull_request:
+  workflow_call: # push na main e tags passam pelo CD, que chama este workflow como portão
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  UV_VERSION: "0.11.32"
+  PYTHON_VERSION: "3.13"
+
+jobs:
+  lint:
+    name: Lint e tipos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Ruff (lint)
+        run: uv run ruff check --output-format=github .
+      - name: Ruff (formatação)
+        run: uv run ruff format --check .
+      - name: Mypy
+        run: uv run mypy
+
+  security:
+    name: Segurança (segredos, SAST, dependências, SBOM)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # gitleaks varre todo o histórico
+          persist-credentials: false
+      - name: Gitleaks (segredos no histórico)
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Bandit (SAST Python)
+        run: uv run bandit -c pyproject.toml -r src
+      - name: Exporta dependências de produção travadas
+        run: uv export --frozen --no-dev --no-emit-project --format requirements-txt -o requirements.lock.txt
+      - name: pip-audit (vulnerabilidades conhecidas)
+        run: uv run pip-audit -r requirements.lock.txt --strict --progress-spinner off
+      - name: SBOM CycloneDX
+        run: uv run cyclonedx-py requirements requirements.lock.txt --of JSON -o sbom.cdx.json
+      - name: Trivy nos arquivos (vulnerabilidades, segredos, Dockerfile)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom.cdx.json
+          retention-days: 30
+
+  test:
+    name: Testes (unitários + integração com PostgreSQL)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      HOSPAUDIT_TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/hospaudit_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Pytest com cobertura mínima de 85%
+        run: uv run pytest --cov --cov-report=xml --cov-report=term --junitxml=junit.xml
+      - name: Migrações batem com o modelo (alembic check)
+        env:
+          HOSPAUDIT_MIGRATION_DATABASE_URL: ${{ env.HOSPAUDIT_TEST_DATABASE_URL }}
+        run: uv run alembic check
+      - name: Downgrade/upgrade das migrações
+        env:
+          HOSPAUDIT_MIGRATION_DATABASE_URL: ${{ env.HOSPAUDIT_TEST_DATABASE_URL }}
+        run: |
+          psql "postgresql://postgres:postgres@localhost:5432/postgres" -c "CREATE DATABASE migtest"
+          export HOSPAUDIT_MIGRATION_DATABASE_URL="postgresql+psycopg://postgres:postgres@localhost:5432/migtest"
+          uv run alembic upgrade head
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: test-reports
+          path: |
+            coverage.xml
+            junit.xml
+          retention-days: 14
+
+  image:
+    name: Imagem Docker (build + varredura)
+    needs: [lint, security, test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build (sem publicar)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          push: false
+          tags: hospaudit:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Trivy (imagem)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: hospaudit:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Smoke test da imagem (importa a app e roda como não-root)
+        run: |
+          docker run --rm --read-only -e HOSPAUDIT_ENVIRONMENT=test hospaudit:ci \
+            python -c "import os; assert os.getuid() == 10001; from hospaudit.main import app; print('ok')"
