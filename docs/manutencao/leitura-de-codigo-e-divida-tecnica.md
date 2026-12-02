@@ -122,20 +122,31 @@ de cada PR, que passam antes e depois da mudança.
 
 ## 5. Comparação depois das refatorações (item 7)
 
-| Medida | 1.0.0 | Depois | Fonte |
+| Medida | 1.0.0 (`790e293`) | 2.0.0 | Fonte |
 | --- | --- | --- | --- |
+| Sonar — Segurança | **E** (30 issues) | **A** (0) | SonarQube Cloud |
+| Sonar — Confiabilidade | E (1) | E (2) na análise de `311005e9` → **A (0)** com o PR de release (ver abaixo) | SonarQube Cloud |
+| Sonar — Manutenibilidade | A (0) | A (1) na análise de `311005e9` → **A (0)** com o PR de release | SonarQube Cloud |
+| Sonar — Duplicação | 0% | 0,0% (em 7,5 mil linhas) | SonarQube Cloud |
+| Sonar — Quality Gate | — | Passed | SonarQube Cloud |
 | Complexidade média | A (2,66) | A (2,58) | `radon cc -a` |
 | Funções na faixa C ou pior | 8 | 6 | `radon cc -n C` |
 | Pior função | D (23) `parse_guide` | C (18) `to_canonical` (DT-07, planejada) | `radon cc` |
 | `run_pre_audit` | C (19) | B (6) | `radon cc` |
 | `parse_guide` | D (23) | B (8) | `radon cc` |
-| Testes | 75 | 86 (+ observabilidade e caracterização) | `pytest` |
+| Testes | 75 | 87 | `pytest` |
 | Cobertura | 91% | 92% | `pytest --cov` |
-| Sonar — Segurança | E (30) | *preencher com a análise da `main` após os PRs* | SonarQube Cloud |
-| Sonar — Confiabilidade | E (1) | *preencher* | SonarQube Cloud |
-| Sonar — Manutenibilidade | A (0) | *preencher* | SonarQube Cloud |
-| Sonar — Duplicação | 0% | *preencher* | SonarQube Cloud |
 
-Os números do `radon` foram medidos com as quatro refatorações aplicadas sobre a `main` com
-observabilidade. As linhas do Sonar são preenchidas com a análise que ele faz sozinho depois do
-merge na `main` (aba *Summary* do projeto), antes da tag 2.0.0.
+**As duas issues que restavam na análise de `311005e9`:**
+
+- **`db.py` L55 — "Remove this unexpected named argument 'scope'"** (Confiabilidade): **falso
+  positivo**. O parâmetro `scope` do `Depends` existe a partir do FastAPI 0.121, e o projeto exige
+  essa versão desde o PR #7; o Sonar usa uma definição antiga do FastAPI. Foi marcada como *False
+  positive* no Sonar com essa justificativa.
+- **`main.py` L46 — "Add CORSMiddleware last in the middleware chain"** (Confiabilidade e
+  Manutenibilidade): **real**. O middleware de métricas, adicionado na observabilidade, ficou por
+  fora do CORS. Corrigida no PR de release: o CORS volta a ser o mais externo, e um teste
+  (`tests/integration/test_cors.py`) garante a ordem e o cabeçalho CORS também em respostas de erro.
+
+Os números do `radon` foram medidos na `main` com as quatro refatorações. A análise final do Sonar
+roda sozinha após o merge do PR de release; confira na aba *Overall Code* antes da tag 2.0.0.

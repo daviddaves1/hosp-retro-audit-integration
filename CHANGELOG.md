@@ -7,40 +7,41 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Unreleased]
 
-### Added (observabilidade)
-- Métricas Prometheus pelos Golden Signals: latência e tráfego por rota (template, sem ids), erros 5xx, trabalhos do worker por resultado e saturação da fila (tamanho e espera do trabalho mais antigo). `/metrics` só na rede interna.
-- Prometheus (com alertas sobre os quatro sinais) e Grafana com o painel "HospAudit — Golden Signals" provisionado como código, no compose local e na subida do CI.
-- A subida do CI confere a coleta pelo Prometheus e o painel no Grafana.
-- ADR-006 com a justificativa das métricas.
+## [2.0.0] - 2026-12-01
 
-### Fixed (observabilidade)
-- A primeira varredura de prazos do worker roda logo no início (antes dependia de a máquina estar ligada há mais de 1 h).
-- `gen-dev-env.sh` acrescenta as variáveis que faltarem num `infra/.env` existente.
+Versão de manutenção e entrega: segurança da análise estática, pipeline de CI/CD com subida da
+aplicação, observabilidade e refatorações. Detalhes em `docs/manutencao/leitura-de-codigo-e-divida-tecnica.md`.
 
-### Added (pipeline de CI/CD)
-- CI em todo push (qualquer branch) e em todo PR; a `main` e as tags passam pelo CD, que roda o CI completo antes de publicar.
-- Etapa "Subida da aplicação": o ambiente completo sobe no runner com Docker Compose e `infra/scripts/e2e_smoke.py` testa o fluxo real pelo gateway mTLS, com tokens do Keycloak (resultado no resumo da execução).
+### Added
+- CI em todo push (qualquer branch) e em todo PR; a `main` e as tags passam pelo CD, que roda o CI completo antes de publicar (ADR-005).
+- Etapa "Subida da aplicação": o ambiente completo sobe no runner com Docker Compose e `infra/scripts/e2e_smoke.py` testa o fluxo real pelo gateway mTLS, com tokens do Keycloak, e confere Prometheus e Grafana. O resultado aparece no resumo da execução.
 - `infra/scripts/subida-e2e.sh` e `infra/scripts/gen-dev-env.sh` para repetir localmente o que o CI faz.
-- ADR-005 com a justificativa de Integração Contínua + Entrega Contínua.
+- Observabilidade pelos Golden Signals (ADR-006): latência e tráfego por rota, erros 5xx, trabalhos do worker por resultado e saturação da fila; Prometheus com alertas e Grafana com painel provisionado como código.
+- Documento de leitura de código por checklist, análise estática e quadro de dívida técnica.
 
-### Changed (pipeline de CI/CD)
+### Changed
+- Refatorações sem mudança de comportamento, com testes de caracterização:
+  - *Extract Function* em `run_pre_audit` (complexidade 19 → 6);
+  - *Consolidate Duplicate Conditional Fragments* + *Extract Function* em `parse_guide` (23 → 8);
+  - *Replace Conditional with Polymorphism* no despacho de trabalhos do worker;
+  - regra de acesso à conta encapsulada em `load_account_for_reading` e *Replace Magic Literal* nos indicadores da IA.
 - Staging passa a ser o ambiente efêmero do CI; o deploy em produção (SSH) roda em tags `X.Y.Z` ou `vX.Y.Z`, com aprovação manual, e só quando `PRODUCTION_DEPLOY_ENABLED=true`.
+- A imagem não empacota mais o projeto: o código vai para `/app/src` (`PYTHONPATH`) e o worker sobe com `python -m hospaudit.queue.worker`.
 - Dependabot ignora versão principal do PostgreSQL e do Keycloak, Python 3.14+ e as linhas ímpares (mainline) do nginx.
+- Versão do projeto alinhada às tags (`pyproject.toml`, `/health/ready` e OpenAPI diziam 0.1.0).
 
-### Fixed (pipeline de CI/CD)
+### Fixed
+- `CORSMiddleware` passa a ser o middleware mais externo, como recomenda o SonarQube: cabeçalhos CORS valem para toda resposta, inclusive erros.
+- Versão mínima do FastAPI sobe para 0.121: `Depends(..., scope="function")`, usado em `db.py`, não existe nas versões anteriores.
+- A primeira varredura de prazos do worker roda logo no início (antes dependia de a máquina estar ligada há mais de 1 h).
 - Certificados de desenvolvimento com extensões completas (keyUsage e identificadores de chave): clientes Python 3.13 recusavam a CA antiga.
+- Teste da imagem no CI com `/tmp` em tmpfs, como nos composes.
 
-### Security (análise estática do SonarQube Cloud sobre a 1.0.0)
+### Security
 - `HOSPAUDIT_DATABASE_URL` deixa de ter valor padrão no código (era uma URL sem senha) e passa a ser `SecretStr`; staging e produção recusam subir sem ela.
 - Validação do JWT sem leitura prévia do cabeçalho não verificado: a lista de algoritmos do `jwt.decode` é o único filtro.
 - A carga inicial (`python -m hospaudit.seed`) só aceita um arquivo `.json` existente.
-- Instalação de dependências endurecida no CI e na imagem: `uv sync --locked --no-build --no-install-project` e `uv run --locked --no-build --no-sync` (lock obrigatório, nenhum pacote compilado a partir do código-fonte).
-
-### Fixed
-- Versão mínima do FastAPI sobe para 0.121: `Depends(..., scope="function")`, usado em `db.py`, não existe nas versões anteriores que o `pyproject.toml` ainda permitia.
-
-### Changed
-- A imagem não empacota mais o projeto: o código vai para `/app/src` (`PYTHONPATH`) e o worker sobe com `python -m hospaudit.queue.worker`.
+- Dependências travadas e sem compilação no CI e na imagem: `uv sync --locked --no-build --no-install-project` e `uv run --locked --no-build --no-sync`.
 
 ## [1.0.0]
 
