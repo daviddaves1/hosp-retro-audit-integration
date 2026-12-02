@@ -7,6 +7,10 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-02
+
+Aplicação em produção na AWS (EC2), implantada pelo CD com aprovação manual.
+
 ### Added
 - Produção numa VM com Docker (AWS EC2): compose de produção com PostgreSQL, Keycloak em modo produção e Prometheus/Grafana em perfis que podem ser trocados por serviços gerenciados; realm de produção sem segredos no repositório (valores gerados no servidor).
 - `infra/deploy/preparar-servidor.sh` (instala o Docker e gera segredos e certificados no servidor), `ensaio-local.sh` (ensaio da produção na própria máquina) e `verifica-producao.sh` (conferência do caminho público ao fim de cada deploy).
@@ -15,6 +19,10 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 ### Changed
 - O deploy envia a configuração do repositório a cada versão, roda a carga do catálogo e sobe todos os serviços dos perfis ativos; o servidor baixa a imagem do GHCR com o token temporário do job.
 - Gateway de produção expõe só `/realms/` e `/resources/` do Keycloak (console de administração e realm master ficam fora).
+
+### Fixed
+- Gateway de produção não subia em contêiner só leitura: todos os diretórios temporários do nginx ficam no `/tmp`.
+- Configurações de produção montadas como pastas (não arquivo a arquivo) e serviços com configuração montada recriados a cada deploy, para lerem a versão nova.
 
 ## [2.0.0] - 2026-12-01
 
