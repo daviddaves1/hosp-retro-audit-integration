@@ -185,3 +185,23 @@ def test_xml_recusa_valor_nao_finito_e_lote_com_varias_guias():
     )
     with pytest.raises(TissXmlError, match="uma guia"):
         parse_guide(two)
+
+
+def test_xml_soma_quantidades_e_recusa_codigo_vazio_nos_dois_formatos():
+    """Testes de caracterização escritos antes da refatoração do parse_guide (rede de segurança)."""
+    guide = parse_guide(XML_OK)
+    assert guide.quantities_by_code == {"31102379": Decimal("1"), "78200253": Decimal("4")}
+    sem_quantidade = XML_OK.replace(b"<ans:quantidadeExecutada>1</ans:quantidadeExecutada>", b"")
+    assert parse_guide(sem_quantidade).quantities_by_code["31102379"] == Decimal("1")  # padrão: 1
+    direto = XML_OK.replace(
+        b"<ans:codigoProcedimento>78200253</ans:codigoProcedimento>",
+        b"<ans:codigoProcedimento> </ans:codigoProcedimento>",
+        1,
+    )
+    aninhado = XML_OK.replace(
+        b"<ans:codigoProcedimento>31102379</ans:codigoProcedimento>",
+        b"<ans:codigoProcedimento></ans:codigoProcedimento>",
+    )
+    for xml in (direto, aninhado):
+        with pytest.raises(TissXmlError, match="codigoProcedimento vazio"):
+            parse_guide(xml)
