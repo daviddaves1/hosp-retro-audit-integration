@@ -50,7 +50,13 @@ logger = logging.getLogger("hospaudit.metrics")
 CONTENT_TYPE = CONTENT_TYPE_LATEST
 _MULTIPROC_DIR = os.environ.get("PROMETHEUS_MULTIPROC_DIR")
 if _MULTIPROC_DIR:  # o diretório fica em /tmp (tmpfs): vazio a cada início do contêiner
-    os.makedirs(_MULTIPROC_DIR, exist_ok=True)
+    try:
+        os.makedirs(_MULTIPROC_DIR, exist_ok=True)
+    except OSError as exc:
+        raise RuntimeError(
+            f"PROMETHEUS_MULTIPROC_DIR={_MULTIPROC_DIR} precisa ser gravável "
+            "(em contêiner só leitura, monte /tmp como tmpfs)"
+        ) from exc
 
 # Faixas pensadas para uma API de integração: a maior parte abaixo de 250 ms; acima de 2,5 s é
 # lento para o sistema do hospital que está enviando a conta.

@@ -172,7 +172,8 @@ jobs:
           exit-code: "1"
       - name: Smoke test da imagem (importa a app e roda como não-root)
         run: |
-          docker run --rm --read-only -e HOSPAUDIT_ENVIRONMENT=test hospaudit:ci \
+          # Igual aos composes: sistema de arquivos só leitura, com /tmp em memória (métricas do Prometheus).
+          docker run --rm --read-only --tmpfs /tmp -e HOSPAUDIT_ENVIRONMENT=test hospaudit:ci \
             python -c "import os; assert os.getuid() == 10001; from hospaudit.main import app; import hospaudit.queue.worker; print('ok')"
 
   subida:
