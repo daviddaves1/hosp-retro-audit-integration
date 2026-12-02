@@ -31,6 +31,11 @@ fi
 compose run --rm migrate
 compose run --rm seed
 compose up -d --remove-orphans
+# Arquivos de configuração montados (nginx, Prometheus, Grafana) podem ter mudado com o pacote novo,
+# e o compose não percebe mudança de conteúdo: recria esses serviços para lerem a versão atual.
+recarregar=(gateway)
+if perfil_ativo observabilidade; then recarregar+=(prometheus grafana); fi
+compose up -d --force-recreate --no-deps "${recarregar[@]}"
 
 healthy=false
 for _ in $(seq 1 30); do
@@ -52,6 +57,12 @@ if [[ "$healthy" != true ]]; then
 fi
 
 echo "$IMAGE_REF" > .current_image
-bash scripts/verifica-producao.sh
+if ! bash scripts/verifica-producao.sh; then
+  echo "A aplicação está no ar, mas o caminho público falhou. Estado e logs para diagnóstico:" >&2
+  compose ps -a >&2 || true
+  compose logs --no-color --tail=40 gateway >&2 || true
+  if perfil_ativo idp; then compose logs --no-color --tail=40 keycloak >&2 || true; fi
+  exit 1
+fi
 docker image prune -f > /dev/null
 echo "Deploy concluído."

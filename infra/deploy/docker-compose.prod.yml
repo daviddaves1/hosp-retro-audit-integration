@@ -14,6 +14,9 @@
 #   .env.postgres  → só o PostgreSQL
 #   .env.keycloak  → só o Keycloak
 #   .env.grafana   → só o Grafana
+#
+# Configurações são montadas como PASTAS, nunca arquivo a arquivo: o deploy substitui os arquivos e
+# uma montagem de arquivo único continuaria presa à versão antiga (ou quebraria no Docker Desktop).
 
 name: hospaudit
 
@@ -42,8 +45,7 @@ services:
       POSTGRES_USER: postgres
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./postgres/10-init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
-      - ./postgres/20-keycloak-db.sh:/docker-entrypoint-initdb.d/20-keycloak-db.sh:ro
+      - ./postgres:/docker-entrypoint-initdb.d:ro # papéis da aplicação + banco do Keycloak
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d hospaudit"]
       interval: 5s
@@ -71,7 +73,7 @@ services:
       KC_HEALTH_ENABLED: "true"
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
     volumes:
-      - ./keycloak/realm-hospaudit.prod.json:/opt/keycloak/data/import/realm-hospaudit.json:ro
+      - ./keycloak:/opt/keycloak/data/import:ro # realm de produção (segredos vêm do .env.keycloak)
     depends_on:
       postgres: { condition: service_healthy, required: false }
     deploy:
@@ -114,10 +116,11 @@ services:
 
   gateway:
     image: nginx:1.30-alpine
+    command: ["nginx", "-c", "/etc/nginx/hospaudit/nginx.conf", "-g", "daemon off;"]
     read_only: true
     tmpfs: [/tmp]
     volumes:
-      - ./nginx.prod.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx:/etc/nginx/hospaudit:ro
       - ./certs:/etc/nginx/certs:ro # só certificado e chave do servidor + CA (a chave da CA fica em pki/)
     ports: ["${HTTPS_PORT:-443}:8443"]
     depends_on: [api]
@@ -134,8 +137,7 @@ services:
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=15d
     volumes:
-      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./observability/alertas.yml:/etc/prometheus/alertas.yml:ro
+      - ./observability:/etc/prometheus:ro # prometheus.yml + alertas.yml
       - promdata:/prometheus
     ports: ["127.0.0.1:9090:9090"] # só no próprio servidor: acesse por túnel SSH
     security_opt: ["no-new-privileges:true"]

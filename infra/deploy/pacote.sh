@@ -9,8 +9,9 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-mkdir -p "$tmp/keycloak" "$tmp/postgres" "$tmp/scripts" "$tmp/observability"
-cp "$ROOT/infra/deploy/docker-compose.prod.yml" "$ROOT/infra/deploy/nginx.prod.conf" "$tmp/"
+mkdir -p "$tmp/keycloak" "$tmp/postgres" "$tmp/scripts" "$tmp/observability" "$tmp/nginx"
+cp "$ROOT/infra/deploy/docker-compose.prod.yml" "$tmp/"
+cp "$ROOT/infra/deploy/nginx.prod.conf" "$tmp/nginx/nginx.conf"
 cp "$ROOT/infra/deploy/keycloak/realm-hospaudit.prod.json" "$tmp/keycloak/"
 cp "$ROOT/infra/postgres/init-roles.sh" "$tmp/postgres/10-init-roles.sh"
 cp "$ROOT/infra/deploy/postgres/20-keycloak-db.sh" "$tmp/postgres/"
