@@ -47,7 +47,7 @@ services:
         limits: { cpus: "0.5", memory: 384M }
 
   gateway:
-    image: nginx:1.28-alpine
+    image: nginx:1.30-alpine
     read_only: true
     tmpfs: [/tmp]
     volumes:
