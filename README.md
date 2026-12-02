@@ -59,6 +59,7 @@ O motivo da escolha (e o que muda em relação à proposta com Spring Boot) est�
 [modelo de segurança](docs/architecture/ADR-003-modelo-de-seguranca.md) ·
 [motor de regras](docs/architecture/ADR-004-motor-de-regras.md) ·
 [pipeline de CI/CD](docs/architecture/ADR-005-pipeline-ci-cd.md) ·
+[observabilidade](docs/architecture/ADR-006-observabilidade-golden-signals.md) ·
 [inventário LGPD](docs/compliance/lgpd.md).
 
 Arquitetura hexagonal: o núcleo de auditoria só conhece o modelo canônico; cada sistema hospitalar
@@ -119,7 +120,10 @@ uv sync && bash infra/scripts/subida-e2e.sh   # KEEP=1 deixa o ambiente no ar
 ```
 
 Sobe PostgreSQL, Keycloak (`localhost:8080`, realm `hospaudit` já importado), migrações, catálogo
-inicial de regras, API, worker e o gateway mTLS em `https://localhost:8443`.
+inicial de regras, API, worker, o gateway mTLS em `https://localhost:8443`, o Prometheus em
+`http://localhost:9090` e o Grafana em `http://localhost:3000` (usuário `admin`, senha
+`GRAFANA_ADMIN_PASSWORD` do `infra/.env`), já com o painel **HospAudit — Golden Signals**. Se a
+porta 3000 ou 9090 já estiver ocupada, defina `GRAFANA_PORT` ou `PROMETHEUS_PORT` no `infra/.env`.
 
 Exemplo — hospital enviando uma conta (client credentials + certificado de cliente):
 
@@ -139,6 +143,17 @@ Usuários de desenvolvimento (cliente `hospaudit-cli`, *password grant* só no a
 `POST /api/v1/admin/hospitals` e a operadora envia contrato, carteirinhas e guias em `/api/v1/operadora/*`.
 As senhas e segredos do realm de desenvolvimento estão em `infra/keycloak/realm-hospaudit.json` e
 **não podem ser usados fora da máquina local**.
+
+---
+
+## Observabilidade
+
+API e worker expõem métricas Prometheus organizadas pelos quatro Golden Signals: latência
+(histograma por rota), tráfego, erros (5xx) e saturação da fila de pré-auditoria (tamanho e espera
+do trabalho mais antigo). O Prometheus coleta pela rede interna (`/metrics` não passa pelo
+gateway), avalia alertas sobre os quatro sinais e o Grafana mostra o painel provisionado como
+código em `infra/observability/`. Justificativa de cada métrica em
+[ADR-006](docs/architecture/ADR-006-observabilidade-golden-signals.md).
 
 ---
 
@@ -178,6 +193,7 @@ crie `production` com *required reviewers* e os secrets `DEPLOY_SSH_HOST`, `DEPL
 │   ├── deploy/                 # Compose de servidor e script de deploy do CD
 │   ├── keycloak/               # Realm OIDC de desenvolvimento
 │   ├── nginx/                  # Gateway TLS/mTLS
+│   ├── observability/          # Prometheus (coleta e alertas) e Grafana (painel Golden Signals)
 │   ├── postgres/               # Papéis com privilégio mínimo
 │   ├── scripts/                # Geração de certificados de desenvolvimento
 │   └── seed/                   # Catálogo inicial de regras
