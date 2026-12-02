@@ -1,18 +1,24 @@
 #!/usr/bin/env bash
-# Gera uma CA de DESENVOLVIMENTO, o certificado do gateway e os certificados de cliente.
+# Gera uma CA, o certificado do gateway e os certificados de cliente.
 # O CN do cliente precisa bater com a identidade do token (hospital_code ou client_id da operadora).
-# Nunca use estes certificados fora da máquina local; a pasta certs/ está no .gitignore.
+#
+# Sem variáveis: CA de DESENVOLVIMENTO em infra/certs (no .gitignore), só para a máquina local.
+# No servidor (scripts/servidor-bootstrap.sh) as variáveis definem a pasta e o nome do servidor:
+#   CERTS_OUT=/opt/hospaudit/pki CERTS_SERVER_SAN="IP:3.85.10.20" CERTS_SERVER_CN=3.85.10.20 \
+#   CERTS_CA_CN="HospAudit CA da operadora (demonstração)" bash gen-certs.sh
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
-OUT=certs
+OUT="${CERTS_OUT:-$(cd "$(dirname "$0")/.." && pwd)/certs}"
+SERVER_SAN="${CERTS_SERVER_SAN:-DNS:localhost,IP:127.0.0.1}"
+SERVER_CN="${CERTS_SERVER_CN:-localhost}"
+CA_CN="${CERTS_CA_CN:-HospAudit Dev CA}"
 mkdir -p "$OUT"
 umask 077
 
 # Extensões completas (keyUsage, identificadores de chave): clientes em modo estrito, como o
 # Python 3.13+, recusam uma CA sem keyUsage.
 openssl req -x509 -newkey rsa:3072 -sha256 -days 365 -nodes \
-  -keyout "$OUT/ca.key" -out "$OUT/ca.crt" -subj "/CN=HospAudit Dev CA" \
+  -keyout "$OUT/ca.key" -out "$OUT/ca.crt" -subj "/CN=$CA_CN" \
   -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
   -addext "keyUsage=critical,keyCertSign,cRLSign" \
   -addext "subjectKeyIdentifier=hash"
@@ -30,8 +36,8 @@ issue() {
   rm -f "$OUT/$name.csr"
 }
 
-issue server localhost "$COMUM
-subjectAltName=DNS:localhost,IP:127.0.0.1
+issue server "$SERVER_CN" "$COMUM
+subjectAltName=$SERVER_SAN
 extendedKeyUsage=serverAuth"
 issue hosp-a HOSP-A "$COMUM
 extendedKeyUsage=clientAuth"
@@ -41,4 +47,4 @@ issue sgu sgu-integracao "$COMUM
 extendedKeyUsage=clientAuth"
 
 chmod 644 "$OUT"/*.crt
-echo "Certificados gerados em infra/$OUT (CA, servidor, HOSP-A, HOSP-B, sgu-integracao)."
+echo "Certificados gerados em $OUT (CA, servidor, HOSP-A, HOSP-B, sgu-integracao)."

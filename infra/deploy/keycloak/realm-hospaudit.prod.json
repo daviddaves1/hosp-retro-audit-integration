@@ -1,0 +1,246 @@
+{
+  "realm": "hospaudit",
+  "enabled": true,
+  "sslRequired": "external",
+  "accessTokenLifespan": 300,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "passwordPolicy": "length(12) and notUsername",
+  "roles": {
+    "realm": [
+      {
+        "name": "HOSPITAL",
+        "description": "Sistema do prestador (client credentials)"
+      },
+      {
+        "name": "AUDITOR",
+        "description": "Auditor da operadora"
+      },
+      {
+        "name": "GESTOR",
+        "description": "Gestor de auditoria da operadora"
+      },
+      {
+        "name": "OPERADORA",
+        "description": "Integração do sistema da operadora (SGU)"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "hospital-a",
+      "name": "hospital-a",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${HOSPITAL_A_CLIENT_SECRET}",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "attributes": {
+        "access.token.lifespan": "300"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience-hospaudit-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "hospaudit-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hospital-code",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {
+            "claim.name": "hospital_code",
+            "claim.value": "HOSP-A",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "hospital-b",
+      "name": "hospital-b",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${HOSPITAL_B_CLIENT_SECRET}",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "attributes": {
+        "access.token.lifespan": "300"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience-hospaudit-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "hospaudit-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hospital-code",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {
+            "claim.name": "hospital_code",
+            "claim.value": "HOSP-B",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "sgu-integracao",
+      "name": "sgu-integracao",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SGU_CLIENT_SECRET}",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "attributes": {
+        "access.token.lifespan": "300"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience-hospaudit-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "hospaudit-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "hospaudit-cli",
+      "name": "CLI de desenvolvimento (auditor/gestor)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "audience-hospaudit-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "hospaudit-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-hospital-a",
+      "enabled": true,
+      "serviceAccountClientId": "hospital-a",
+      "realmRoles": [
+        "HOSPITAL"
+      ]
+    },
+    {
+      "username": "service-account-hospital-b",
+      "enabled": true,
+      "serviceAccountClientId": "hospital-b",
+      "realmRoles": [
+        "HOSPITAL"
+      ]
+    },
+    {
+      "username": "service-account-sgu-integracao",
+      "enabled": true,
+      "serviceAccountClientId": "sgu-integracao",
+      "realmRoles": [
+        "OPERADORA"
+      ]
+    },
+    {
+      "username": "auditor1",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Auditor",
+      "lastName": "Um",
+      "email": "auditor1@hospaudit.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${AUDITOR1_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "AUDITOR"
+      ]
+    },
+    {
+      "username": "auditor2",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Auditor",
+      "lastName": "Dois",
+      "email": "auditor2@hospaudit.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${AUDITOR2_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "AUDITOR"
+      ]
+    },
+    {
+      "username": "gestor1",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Gestor",
+      "lastName": "Um",
+      "email": "gestor1@hospaudit.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${GESTOR1_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "GESTOR"
+      ]
+    }
+  ]
+}

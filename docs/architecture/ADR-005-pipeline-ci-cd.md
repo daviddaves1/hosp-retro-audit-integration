@@ -59,7 +59,8 @@ Por que Entrega e não Implantação Contínua:
 
 ## Consequências
 
-- O deploy em produção (`deploy-production`) é feito por SSH num servidor Linux com Docker,
+- O deploy em produção (`deploy-production`) é feito por SSH num servidor Linux com Docker
+  (AWS EC2 no projeto; passo a passo em `docs/operacao/producao-aws.md`),
   usando a imagem por digest, com migração, health check e rollback automático
   (`infra/deploy/deploy.sh`). Ele fica desligado até existir um servidor: basta criar a variável
   `PRODUCTION_DEPLOY_ENABLED=true` e os secrets do environment `production`. Como o pipeline só

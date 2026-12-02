@@ -169,13 +169,13 @@ A justificativa está em [ADR-005](docs/architecture/ADR-005-pipeline-ci-cd.md).
 | `codeql.yml` | PR, `main` e semanal | análise estática de segurança (Python e workflows) |
 | `dependabot.yml` | semanal | atualiza dependências Python, actions (SHAs) e imagens Docker |
 
-Todas as actions são fixadas por SHA de commit. O deploy em produção fica desligado até existir
-um servidor (qualquer Linux com Docker acessível por SSH). Para ligar: em **Settings → Environments**,
-crie `production` com *required reviewers* e os secrets `DEPLOY_SSH_HOST`, `DEPLOY_SSH_USER`,
-`DEPLOY_SSH_KEY` e `DEPLOY_SSH_KNOWN_HOSTS`; em **Settings → Variables**, crie
-`PRODUCTION_DEPLOY_ENABLED=true`. No servidor, `/opt/hospaudit` precisa ter
-`docker-compose.prod.yml`, `nginx.conf`, `certs/`, `.env` e `.env.migrate` (modelos em
-`infra/deploy/`). A senha do dono do schema fica só no `.env.migrate`, lido apenas pela migração.
+Todas as actions são fixadas por SHA de commit. O deploy em produção roda numa VM com Docker
+(AWS EC2 no projeto), com PostgreSQL, Keycloak e observabilidade no mesmo compose, cada um num
+perfil que dá para trocar por serviço gerenciado. Ele fica desligado até a VM existir. O passo a
+passo (criar a máquina, `infra/deploy/preparar-servidor.sh`, secrets do environment `production`
+e a variável `PRODUCTION_DEPLOY_ENABLED`) está em
+[docs/operacao/producao-aws.md](docs/operacao/producao-aws.md). Para ensaiar a produção na
+própria máquina: `bash infra/deploy/ensaio-local.sh`.
 
 ---
 
