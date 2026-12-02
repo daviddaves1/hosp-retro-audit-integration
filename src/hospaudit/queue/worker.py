@@ -10,8 +10,10 @@ import logging
 import signal
 import time
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 from types import FrameType
+from typing import Any
 
 from prometheus_client import start_http_server
 from sqlalchemy.orm import Session
@@ -28,15 +30,32 @@ from hospaudit.queue import deadlines, delivery, jobs
 logger = logging.getLogger("hospaudit.worker")
 
 
+JobHandler = Callable[[Session, dict[str, Any]], object]
+
+
+def _pre_audit(session: Session, payload: dict[str, Any]) -> None:
+    run_pre_audit(session, uuid.UUID(payload["account_id"]))
+
+
+def _deliver_notification(session: Session, payload: dict[str, Any]) -> None:
+    delivery.deliver(session, uuid.UUID(payload["notification_id"]))
+
+
+def _deadline_scan(session: Session, payload: dict[str, Any]) -> None:
+    deadlines.scan(session)
+
+
+# Um tratador por tipo de trabalho. Tipo novo = uma função e uma entrada aqui; o teste
+# test_todo_tipo_de_job_tem_tratador garante que nenhum JobKind fica sem tratador.
+HANDLERS: dict[JobKind, JobHandler] = {
+    JobKind.PRE_AUDIT: _pre_audit,
+    JobKind.DELIVER_NOTIFICATION: _deliver_notification,
+    JobKind.DEADLINE_SCAN: _deadline_scan,
+}
+
+
 def _handle(session: Session, job: Job) -> None:
-    if job.kind is JobKind.PRE_AUDIT:
-        run_pre_audit(session, uuid.UUID(job.payload["account_id"]))
-    elif job.kind is JobKind.DELIVER_NOTIFICATION:
-        delivery.deliver(session, uuid.UUID(job.payload["notification_id"]))
-    elif job.kind is JobKind.DEADLINE_SCAN:
-        deadlines.scan(session)
-    else:  # pragma: no cover - enum fechado
-        raise ValueError(f"tipo de job desconhecido: {job.kind}")
+    HANDLERS[job.kind](session, job.payload)
 
 
 class _LostLock(Exception):
