@@ -68,6 +68,12 @@ class Settings(BaseSettings):
     allow_private_webhook_targets: bool = False
     allow_http_webhooks: bool = False
 
+    # --- Observabilidade (Prometheus) ----------------------------------------------------------
+    # /metrics da API só é alcançável pela rede interna (o gateway não encaminha essa rota).
+    metrics_enabled: bool = True
+    # Porta do /metrics do worker na rede interna; 0 desliga.
+    worker_metrics_port: int = Field(default=9101, ge=0, le=65535)
+
     enable_docs: bool = True
     cors_allowed_origins: list[str] = []
 

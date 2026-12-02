@@ -1,0 +1,56 @@
+# Alertas sobre os quatro Golden Signals (visíveis em http://localhost:9090/alerts).
+# Os limites são o ponto de partida para os SLOs; ajuste com dados reais de produção.
+groups:
+  - name: hospaudit-golden-signals
+    rules:
+      - alert: LatenciaAltaRecepcaoDeContas
+        # Latência: o hospital espera a resposta do envio da conta (POST /api/v1/accounts).
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(hospaudit_http_request_duration_seconds_bucket{route="/api/v1/accounts", method="POST"}[5m]))) > 1
+        for: 5m
+        labels: { severity: warning, sinal: latencia }
+        annotations:
+          summary: "p95 do envio de contas acima de 1 s há 5 minutos"
+
+      - alert: TaxaDeErrosAlta
+        # Erros: respostas 5xx em relação a todas as respostas.
+        expr: |
+          sum(rate(hospaudit_http_requests_total{status=~"5.."}[5m]))
+            / clamp_min(sum(rate(hospaudit_http_requests_total[5m])), 1e-9) > 0.02
+        for: 5m
+        labels: { severity: critical, sinal: erros }
+        annotations:
+          summary: "mais de 2% das respostas da API são erros 5xx"
+
+      - alert: TrafegoParado
+        # Tráfego: em horário comercial, nenhuma conta recebida por 30 min indica integração quebrada.
+        expr: |
+          sum(rate(hospaudit_http_requests_total{route="/api/v1/accounts", method="POST"}[30m])) == 0
+          and on() hour() >= 11 and on() hour() < 21
+        for: 30m
+        labels: { severity: warning, sinal: trafego }
+        annotations:
+          summary: "nenhuma conta recebida nos últimos 30 minutos em horário comercial (8h–18h de Brasília)"
+
+      - alert: FilaAtrasada
+        # Saturação: o trabalho pronto mais antigo espera há mais de 5 min (worker não dá conta).
+        expr: max(hospaudit_queue_oldest_ready_seconds) > 300
+        for: 5m
+        labels: { severity: critical, sinal: saturacao }
+        annotations:
+          summary: "pré-auditoria atrasada: trabalho esperando há mais de 5 minutos"
+
+      - alert: TrabalhosMortos
+        # Saturação/erros: trabalhos que esgotaram as tentativas precisam de reprocessamento manual.
+        expr: max(hospaudit_queue_jobs{status="DEAD"}) > 0
+        for: 1m
+        labels: { severity: warning, sinal: saturacao }
+        annotations:
+          summary: "há trabalhos na fila morta (GET /api/v1/admin/jobs/dead)"
+
+      - alert: AlvoForaDoAr
+        expr: up{job=~"hospaudit-.*"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.job }} não responde à coleta de métricas"

@@ -1,8 +1,11 @@
 """Teste de ponta a ponta contra o ambiente no ar (subida efêmera do CI ou ambiente local).
 
 Passa pelo caminho real de produção: token emitido pelo Keycloak, gateway nginx com TLS e mTLS,
-API, fila no PostgreSQL e worker. Só usa dados sintéticos e as credenciais do realm de
-DESENVOLVIMENTO (lidas de infra/keycloak/realm-hospaudit.json, nunca usadas fora da máquina local).
+API, fila no PostgreSQL e worker. No fim, confere a observabilidade: Prometheus coletando os
+Golden Signals da API e do worker e o painel provisionado no Grafana.
+
+Só usa dados sintéticos e as credenciais do realm de DESENVOLVIMENTO (lidas de
+infra/keycloak/realm-hospaudit.json, nunca usadas fora da máquina local).
 
 Uso (com o ambiente no ar): uv run --locked --no-build --no-sync python infra/scripts/e2e_smoke.py
 """
@@ -30,6 +33,24 @@ KEYCLOAK = os.environ.get("E2E_KEYCLOAK_URL", "http://localhost:8080")
 CERTS = Path(os.environ.get("E2E_CERTS_DIR", ROOT / "infra" / "certs"))
 REALM = json.loads((ROOT / "infra" / "keycloak" / "realm-hospaudit.json").read_text(encoding="utf-8"))
 TOKEN_URL = f"{KEYCLOAK}/realms/hospaudit/protocol/openid-connect/token"
+
+
+def _porta_do_env(nome: str, padrao: str) -> str:
+    """Porta do host definida no infra/.env (GRAFANA_PORT, PROMETHEUS_PORT), se houver."""
+    arquivo = ROOT / "infra" / ".env"
+    if arquivo.exists():
+        for linha in arquivo.read_text(encoding="utf-8").splitlines():
+            chave, _, valor = linha.partition("=")
+            if chave.strip() == nome and valor.strip():
+                return valor.strip()
+    return padrao
+
+
+PROMETHEUS = os.environ.get(
+    "E2E_PROMETHEUS_URL", f"http://localhost:{_porta_do_env('PROMETHEUS_PORT', '9090')}"
+)
+GRAFANA = os.environ.get("E2E_GRAFANA_URL", f"http://localhost:{_porta_do_env('GRAFANA_PORT', '3000')}")
+DASHBOARD_UID = "hospaudit-golden-signals"
 
 # O ambiente é local: ignora variáveis de proxy da máquina (HTTPS_PROXY etc.).
 SEM_PROXY: dict[str, Any] = {"trust_env": False, "timeout": 30}
@@ -96,6 +117,72 @@ def espera(nome: str, condicao: Callable[[], bool], limite_s: float, intervalo_s
             pass
         time.sleep(intervalo_s)
     return verifica(nome, False, f"não respondeu em {limite_s:.0f}s")
+
+
+def variavel_do_env(nome: str) -> str:
+    """Lê um valor do infra/.env gerado por gen-dev-env.sh (senha do Grafana)."""
+    for linha in (ROOT / "infra" / ".env").read_text(encoding="utf-8").splitlines():
+        chave, _, valor = linha.partition("=")
+        if chave.strip() == nome:
+            return valor.strip()
+    raise KeyError(nome)
+
+
+def consulta_prometheus(expr: str) -> float:
+    r = httpx.get(f"{PROMETHEUS}/api/v1/query", params={"query": expr}, **SEM_PROXY)
+    r.raise_for_status()
+    resultado = r.json()["data"]["result"]
+    return float(resultado[0]["value"][1]) if resultado else 0.0
+
+
+PRE_AUDITORIAS = 'sum(hospaudit_worker_jobs_total{kind="PRE_AUDIT", outcome="success"})'
+
+
+def verifica_observabilidade(publico: httpx.Client) -> None:
+    """Golden Signals coletados pelo Prometheus e painel provisionado no Grafana."""
+    r = publico.get("/metrics")
+    verifica("/metrics fora do gateway público → 404", r.status_code == 404, r.text)
+
+    def alvos_no_ar() -> bool:
+        r = httpx.get(f"{PROMETHEUS}/api/v1/targets", **SEM_PROXY)
+        saude = {t["labels"]["job"]: t["health"] for t in r.json()["data"]["activeTargets"]}
+        return saude.get("hospaudit-api") == "up" and saude.get("hospaudit-worker") == "up"
+
+    espera("Prometheus coleta a API e o worker (alvos up)", alvos_no_ar, 120)
+    espera(
+        "Tráfego e latência do envio de contas registrados no Prometheus",
+        lambda: (
+            consulta_prometheus(
+                'sum(hospaudit_http_request_duration_seconds_count{route="/api/v1/accounts", method="POST"})'
+            )
+            >= 1
+        ),
+        60,
+    )
+    espera(
+        "Pré-auditoria registrada nas métricas do worker",
+        lambda: consulta_prometheus(PRE_AUDITORIAS) >= 1,
+        60,
+    )
+    espera(
+        "Saturação da fila medida (fila em dia)",
+        lambda: (
+            consulta_prometheus("max(hospaudit_queue_scrape_ok)") == 1
+            and consulta_prometheus("max(hospaudit_queue_oldest_ready_seconds)") < 60
+        ),
+        60,
+    )
+    credenciais = ("admin", variavel_do_env("GRAFANA_ADMIN_PASSWORD"))
+    espera(
+        "Grafana no ar com o painel Golden Signals provisionado",
+        lambda: (
+            httpx.get(
+                f"{GRAFANA}/api/dashboards/uid/{DASHBOARD_UID}", auth=credenciais, **SEM_PROXY
+            ).status_code
+            == 200
+        ),
+        120,
+    )
 
 
 def resumo_no_github() -> None:
@@ -172,6 +259,8 @@ def executa() -> int:
     r = publico.get("/api/v1/admin/audit-log/verify", headers=h_gestor)
     integra = r.status_code == 200 and r.json().get("valid") is True
     verifica("Trilha de auditoria íntegra (HMAC)", integra, r.text)
+
+    verifica_observabilidade(publico)
     return 0
 
 

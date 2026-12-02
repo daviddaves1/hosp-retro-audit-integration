@@ -7,6 +7,16 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Unreleased]
 
+### Added (observabilidade)
+- Métricas Prometheus pelos Golden Signals: latência e tráfego por rota (template, sem ids), erros 5xx, trabalhos do worker por resultado e saturação da fila (tamanho e espera do trabalho mais antigo). `/metrics` só na rede interna.
+- Prometheus (com alertas sobre os quatro sinais) e Grafana com o painel "HospAudit — Golden Signals" provisionado como código, no compose local e na subida do CI.
+- A subida do CI confere a coleta pelo Prometheus e o painel no Grafana.
+- ADR-006 com a justificativa das métricas.
+
+### Fixed (observabilidade)
+- A primeira varredura de prazos do worker roda logo no início (antes dependia de a máquina estar ligada há mais de 1 h).
+- `gen-dev-env.sh` acrescenta as variáveis que faltarem num `infra/.env` existente.
+
 ### Added (pipeline de CI/CD)
 - CI em todo push (qualquer branch) e em todo PR; a `main` e as tags passam pelo CD, que roda o CI completo antes de publicar.
 - Etapa "Subida da aplicação": o ambiente completo sobe no runner com Docker Compose e `infra/scripts/e2e_smoke.py` testa o fluxo real pelo gateway mTLS, com tokens do Keycloak (resultado no resumo da execução).
