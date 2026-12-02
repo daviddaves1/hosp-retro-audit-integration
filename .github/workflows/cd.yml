@@ -5,11 +5,12 @@
 #
 # O mesmo digest publicado é o que vai para o servidor (nada é reconstruído entre ambientes).
 #
-# O deploy em produção só roda quando o servidor existir. Para ligá-lo (Settings do repositório):
-#   Variables    : PRODUCTION_DEPLOY_ENABLED = true
+# O deploy em produção só roda quando o servidor existir. Passo a passo em
+# docs/operacao/producao-aws.md. Resumo (Settings do repositório):
+#   Variables    : PRODUCTION_DEPLOY_ENABLED = true e PRODUCTION_URL = https://<ip-ou-dns>
 #   Environments : "production" com "Required reviewers" e os secrets DEPLOY_SSH_HOST,
 #                  DEPLOY_SSH_USER, DEPLOY_SSH_KEY e DEPLOY_SSH_KNOWN_HOSTS
-# Trocar de provedor (AWS, Azure, VM da faculdade) é só trocar esses secrets.
+# Trocar de provedor (AWS, Azure, VM da faculdade) é preparar a VM nova e trocar esses secrets.
 name: CD
 
 on:
@@ -94,8 +95,13 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/') && vars.PRODUCTION_DEPLOY_ENABLED == 'true'
     needs: publish
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    environment: production # aprovação manual configurada no GitHub
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read # o servidor baixa a imagem do GHCR com o token temporário deste job
+    environment:
+      name: production # aprovação manual configurada no GitHub
+      url: ${{ vars.PRODUCTION_URL }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -107,4 +113,6 @@ jobs:
           DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash infra/deploy/deploy.sh

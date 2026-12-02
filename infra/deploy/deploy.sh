@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
-# Deploy remoto via SSH, chamado pelo CD. Executa no servidor (em /opt/hospaudit):
-#   1. baixa a imagem exata (por digest) que passou no CI;
-#   2. roda as migrações com o usuário dono do schema;
-#   3. sobe API e worker;
-#   4. confere /health/ready; se falhar, volta para a imagem anterior.
-#
-# Migrações precisam ser compatíveis com a versão anterior (padrão expandir/contrair), porque o
-# rollback automático troca só a imagem, não desfaz o schema.
+# Deploy remoto via SSH, chamado pelo CD (job "Deploy em produção", depois da aprovação manual):
+#   1. envia a configuração do repositório (pacote.sh) para /opt/hospaudit, sem tocar nos segredos;
+#   2. autentica o servidor no GHCR só durante o deploy (token temporário do próprio workflow);
+#   3. roda scripts/sobe-versao.sh no servidor: migração, subida, health check, rollback e conferência.
+# O servidor precisa ter sido preparado uma vez com infra/deploy/preparar-servidor.sh.
 set -euo pipefail
 
 : "${IMAGE_REF:?IMAGE_REF (imagem@sha256:...) obrigatório}"
@@ -28,43 +25,31 @@ umask 077
 printf '%s\n' "$DEPLOY_SSH_KEY" > "$workdir/key"
 printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > "$workdir/known_hosts"
 
-ssh -i "$workdir/key" \
-    -o IdentitiesOnly=yes \
-    -o StrictHostKeyChecking=yes \
-    -o UserKnownHostsFile="$workdir/known_hosts" \
-    -- "$DEPLOY_SSH_USER@$DEPLOY_SSH_HOST" \
-    "IMAGE_REF='$IMAGE_REF' bash -s" <<'REMOTE'
-set -euo pipefail
-cd /opt/hospaudit
-compose() { docker compose -f docker-compose.prod.yml --env-file .env "$@"; }
+remoto() {
+  ssh -i "$workdir/key" \
+      -o IdentitiesOnly=yes \
+      -o StrictHostKeyChecking=yes \
+      -o UserKnownHostsFile="$workdir/known_hosts" \
+      -- "$DEPLOY_SSH_USER@$DEPLOY_SSH_HOST" "$@"
+}
 
-previous="$(cat .current_image 2>/dev/null || true)"
-echo "Implantando $IMAGE_REF (anterior: ${previous:-nenhuma})"
+echo "Enviando a configuração para /opt/hospaudit..."
+bash "$(dirname "$0")/pacote.sh" | remoto "test -f /opt/hospaudit/.env && tar xzpf - --no-same-owner -C /opt/hospaudit"
 
-export HOSPAUDIT_IMAGE="$IMAGE_REF"
-compose pull api worker
-compose run --rm migrate
-compose up -d --remove-orphans api worker
-
-healthy=false
-for _ in $(seq 1 30); do
-  if compose exec -T api python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=2)" 2>/dev/null; then
-    healthy=true
-    break
+logado=false
+if [[ -n "${GHCR_TOKEN:-}" ]]; then
+  if [[ ! "${GHCR_USER:-}" =~ ^[A-Za-z0-9-]+$ ]]; then
+    echo "GHCR_USER inválido" >&2
+    exit 1
   fi
-  sleep 2
-done
-
-if [ "$healthy" != true ]; then
-  echo "Health check falhou; revertendo." >&2
-  if [ -n "$previous" ]; then
-    export HOSPAUDIT_IMAGE="$previous"
-    compose up -d api worker
-  fi
-  exit 1
+  # O token vai pela entrada padrão (não aparece em linha de comando nem em log) e expira com o job.
+  printf '%s' "$GHCR_TOKEN" | remoto "docker login ghcr.io -u '$GHCR_USER' --password-stdin > /dev/null"
+  logado=true
 fi
 
-echo "$IMAGE_REF" > .current_image
-docker image prune -f >/dev/null
-echo "Deploy concluído."
-REMOTE
+status=0
+remoto "IMAGE_REF='$IMAGE_REF' bash /opt/hospaudit/scripts/sobe-versao.sh" || status=$?
+if [[ "$logado" == true ]]; then
+  remoto "docker logout ghcr.io > /dev/null" || true
+fi
+exit "$status"
