@@ -24,8 +24,8 @@ from hospaudit.domain.enums import (
 )
 from hospaudit.domain.models import Account, Authorization, BeneficiaryCard, Contract, Finding
 from hospaudit.rules_engine.anomaly import AI_RULE_CODE, AnomalyDetector, QuantityOutlierDetector
-from hospaudit.rules_engine.engine import applicable_rules, evaluate
-from hospaudit.rules_engine.kinds import EvaluationContext
+from hospaudit.rules_engine.engine import RuleHit, applicable_rules, evaluate
+from hospaudit.rules_engine.kinds import EvaluationContext, Hit
 from hospaudit.security import audit_trail
 
 logger = logging.getLogger(__name__)
@@ -54,6 +54,7 @@ def _resolve_contract(session: Session, account: Account, auth: Authorization | 
 
 
 def run_pre_audit(session: Session, account_id: uuid.UUID, detector: AnomalyDetector | None = None) -> None:
+    """Pré-audita a conta: vincula guia e contrato, aplica regras e IA e encaminha o resultado."""
     account = session.scalar(select(Account).where(Account.id == account_id).with_for_update())
     if account is None:
         logger.warning("pré-auditoria: conta %s não existe mais", account_id)
@@ -61,74 +62,14 @@ def run_pre_audit(session: Session, account_id: uuid.UUID, detector: AnomalyDete
     if account.status is not AccountStatus.RECEIVED:
         return  # idempotente: job reprocessado após já ter concluído
 
-    auth = _link_authorization(session, account)
-    contract = _resolve_contract(session, account, auth)
-    account.authorization_id = auth.id if auth else None
-    account.contract_id = contract.id if contract else None
-    deadline_days = (
-        contract.payment_deadline_days if contract else get_settings().default_payment_deadline_days
-    )
-    account.payment_deadline = local_date(account.closed_at) + timedelta(days=deadline_days)
-
+    auth, contract = _link_guide_and_contract(session, account)
     ctx = EvaluationContext(account=account, items=list(account.items), authorization=auth)
     rules = applicable_rules(session, contract, local_date(account.closed_at))
     rule_hits = evaluate(ctx, rules)
     ai_hits = (detector or QuantityOutlierDetector.from_settings()).suggest(session, ctx)
 
-    fatal = open_count = 0
-    for rh in rule_hits:
-        finding = Finding(
-            account=account,
-            item_id=rh.hit.item.id if rh.hit.item else None,
-            rule_id=rh.rule.id,
-            rule_code=rh.rule.code,
-            rule_version=rh.rule.version,
-            source=FindingSource.RULE,
-            severity=rh.rule.severity,
-            glosa_type=rh.rule.glosa_type,
-            message=rh.hit.message,
-            evidence=rh.hit.evidence,
-            suggested_amount=rh.hit.amount,
-            status=FindingStatus.AUTO_APPLIED if rh.rule.severity is Severity.FATAL else FindingStatus.OPEN,
-            decided_by=SYSTEM if rh.rule.severity is Severity.FATAL else None,
-        )
-        session.add(finding)
-        session.flush()
-        if rh.rule.severity is Severity.FATAL:
-            fatal += 1
-            glosa = create_glosa(
-                session,
-                account=account,
-                item=rh.hit.item,
-                amount=rh.hit.amount,
-                glosa_type=rh.rule.glosa_type,
-                reason=f"[{rh.rule.code} v{rh.rule.version}] {rh.hit.message}",
-                origin=GlosaOrigin.AUTO_FATAL,
-                created_by=SYSTEM,
-                rule_code=rh.rule.code,
-                finding_id=finding.id,
-            )
-            if glosa is None:
-                finding.decision_note = "Item já glosado integralmente por outra regra."
-        else:
-            open_count += 1
-
-    for hit in ai_hits:
-        session.add(
-            Finding(
-                account=account,
-                item_id=hit.item.id if hit.item else None,
-                rule_code=AI_RULE_CODE,
-                source=FindingSource.AI,
-                severity=Severity.NON_FATAL,
-                glosa_type=GlosaType.ASSISTENCIAL,
-                message=hit.message,
-                evidence=hit.evidence,
-                suggested_amount=hit.amount,
-                status=FindingStatus.OPEN,
-            )
-        )
-        open_count += 1
+    fatal, open_from_rules = _record_rule_findings(session, account, rule_hits)
+    open_count = open_from_rules + _record_ai_findings(session, account, ai_hits)
     session.flush()
 
     mark(session, account, Milestone.PRE_AUDIT_DONE, actor=SYSTEM)
@@ -146,8 +87,97 @@ def run_pre_audit(session: Session, account_id: uuid.UUID, detector: AnomalyDete
             "ai_suggestions": len(ai_hits),
         },
     )
+    _route_after_pre_audit(session, account, has_open_findings=open_count > 0)
 
-    if open_count:
+
+def _link_guide_and_contract(
+    session: Session, account: Account
+) -> tuple[Authorization | None, Contract | None]:
+    """RF04/RF05: vincula a guia autorizada e o contrato e calcula o prazo de pagamento."""
+    auth = _link_authorization(session, account)
+    contract = _resolve_contract(session, account, auth)
+    account.authorization_id = auth.id if auth else None
+    account.contract_id = contract.id if contract else None
+    deadline_days = (
+        contract.payment_deadline_days if contract else get_settings().default_payment_deadline_days
+    )
+    account.payment_deadline = local_date(account.closed_at) + timedelta(days=deadline_days)
+    return auth, contract
+
+
+def _record_rule_findings(session: Session, account: Account, rule_hits: list[RuleHit]) -> tuple[int, int]:
+    """Grava uma ocorrência por regra disparada; regra FATAL vira glosa automática (RF07).
+
+    Retorna (quantidade de fatais, quantidade de ocorrências abertas para o auditor).
+    """
+    fatal = open_count = 0
+    for rh in rule_hits:
+        is_fatal = rh.rule.severity is Severity.FATAL
+        finding = Finding(
+            account=account,
+            item_id=rh.hit.item.id if rh.hit.item else None,
+            rule_id=rh.rule.id,
+            rule_code=rh.rule.code,
+            rule_version=rh.rule.version,
+            source=FindingSource.RULE,
+            severity=rh.rule.severity,
+            glosa_type=rh.rule.glosa_type,
+            message=rh.hit.message,
+            evidence=rh.hit.evidence,
+            suggested_amount=rh.hit.amount,
+            status=FindingStatus.AUTO_APPLIED if is_fatal else FindingStatus.OPEN,
+            decided_by=SYSTEM if is_fatal else None,
+        )
+        session.add(finding)
+        session.flush()
+        if is_fatal:
+            fatal += 1
+            _apply_fatal_glosa(session, account, rh, finding)
+        else:
+            open_count += 1
+    return fatal, open_count
+
+
+def _apply_fatal_glosa(session: Session, account: Account, rh: RuleHit, finding: Finding) -> None:
+    glosa = create_glosa(
+        session,
+        account=account,
+        item=rh.hit.item,
+        amount=rh.hit.amount,
+        glosa_type=rh.rule.glosa_type,
+        reason=f"[{rh.rule.code} v{rh.rule.version}] {rh.hit.message}",
+        origin=GlosaOrigin.AUTO_FATAL,
+        created_by=SYSTEM,
+        rule_code=rh.rule.code,
+        finding_id=finding.id,
+    )
+    if glosa is None:
+        finding.decision_note = "Item já glosado integralmente por outra regra."
+
+
+def _record_ai_findings(session: Session, account: Account, ai_hits: list[Hit]) -> int:
+    """RF09/RNF11: sugestões da IA entram sempre abertas, para validação humana."""
+    for hit in ai_hits:
+        session.add(
+            Finding(
+                account=account,
+                item_id=hit.item.id if hit.item else None,
+                rule_code=AI_RULE_CODE,
+                source=FindingSource.AI,
+                severity=Severity.NON_FATAL,
+                glosa_type=GlosaType.ASSISTENCIAL,
+                message=hit.message,
+                evidence=hit.evidence,
+                suggested_amount=hit.amount,
+                status=FindingStatus.OPEN,
+            )
+        )
+    return len(ai_hits)
+
+
+def _route_after_pre_audit(session: Session, account: Account, *, has_open_findings: bool) -> None:
+    """Com ocorrência aberta → fila do auditor; só glosas fatais → hospital; nada → finalizada."""
+    if has_open_findings:
         transition(session, account, AccountStatus.PENDING_REVIEW)
     elif account.glosas:
         transition(session, account, AccountStatus.AWAITING_PROVIDER)
