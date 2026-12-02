@@ -294,6 +294,12 @@ def test_ia_sugere_quantidade_atipica_e_auditor_decide(client, actors, platform)
     assert Decimal(suggestion["suggested_amount"]) == Decimal("64.05")  # (20 - 5) × 4,27
     assert "Sugestão da IA" in suggestion["message"]
     assert not [g for g in detail["glosas"] if g["rule_code"] == "AI_QUANTITY_OUTLIER"]
+    # Indicadores contam a sugestão da IA (filtro pela origem AI, não pelo código da regra)
+    today = date.today().isoformat()
+    summary = client.get(
+        f"/api/v1/analytics/summary?start=2026-01-01&end={today}", headers=actors.gestor
+    ).json()
+    assert summary["ai_suggestions"] == {"OPEN": 1}
 
 
 def test_ia_sem_historico_suficiente_nao_sugere(client, actors, platform):
