@@ -134,11 +134,16 @@ def _require_assignee(account: Account, principal: Principal) -> None:
         raise Forbidden("a conta precisa estar atribuída a você (use /claim)")
 
 
-def account_detail(session: Session, principal: Principal, account_id: uuid.UUID) -> AccountDetail:
+def load_account_for_reading(session: Session, principal: Principal, account_id: uuid.UUID) -> Account:
+    """Conta que o usuário pode ler. RNF05: auditor só vê conta atribuída a ele; gestor vê todas."""
     account = _load_account(session, account_id)
-    # RNF05: auditor só vê conta atribuída a ele; gestor vê todas.
     if not principal.has(Role.GESTOR):
         _require_assignee(account, principal)
+    return account
+
+
+def account_detail(session: Session, principal: Principal, account_id: uuid.UUID) -> AccountDetail:
+    account = load_account_for_reading(session, principal, account_id)
     docs = session.scalars(
         select(Attachment).where(Attachment.account_id == account.id).order_by(Attachment.created_at)
     ).all()

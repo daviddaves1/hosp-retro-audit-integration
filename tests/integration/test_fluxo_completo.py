@@ -79,6 +79,10 @@ def test_fluxo_completo(client, actors, platform):
     # Auditor baixa o documento (fica na trilha)
     r = client.get(f"/api/v1/audit/accounts/{account_id}/documents/{doc_id}", headers=actors.auditor)
     assert r.status_code == 200 and r.content == PDF
+    # ... mas outro auditor não (a conta não é dele); o gestor vê todas (RNF05)
+    url = f"/api/v1/audit/accounts/{account_id}/documents/{doc_id}"
+    assert client.get(url, headers=actors.auditor2).status_code == 403
+    assert client.get(url, headers=actors.gestor).status_code == 200
 
     # 3. Decisões do auditor --------------------------------------------------------------------
     early = client.post(f"/api/v1/audit/accounts/{account_id}/complete-review", headers=actors.auditor)
