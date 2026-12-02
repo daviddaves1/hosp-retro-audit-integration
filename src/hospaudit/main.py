@@ -41,17 +41,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
         openapi_url="/openapi.json" if docs else None,
     )
+    # Ordem: o último adicionado é o mais externo.
+    #   CORS (mais externo, responde o preflight) → métricas → contexto/limite de corpo → rotas
     app.add_middleware(RequestContextMiddleware, max_body_bytes=MAX_BODY_BYTES)
+    if settings.metrics_enabled:
+        # Por fora do middleware de borda: mede também as respostas que ele recusa (413).
+        app.add_middleware(MetricsMiddleware)
     if settings.cors_allowed_origins:
+        # CORS por último: os cabeçalhos CORS valem para toda resposta, inclusive erros dos de dentro.
         app.add_middleware(
             CORSMiddleware,
             allow_origins=settings.cors_allowed_origins,
             allow_methods=["GET", "POST", "PUT", "PATCH"],
             allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
         )
-    if settings.metrics_enabled:
-        # Por último = mais externo: mede também as respostas que o middleware de borda recusa (413).
-        app.add_middleware(MetricsMiddleware)
     install_error_handlers(app)
     for router in (
         ingestion_router,
