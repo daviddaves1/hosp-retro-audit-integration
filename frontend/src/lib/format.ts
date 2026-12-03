@@ -39,3 +39,23 @@ export function daysUntil(deadline: string, today: Date = new Date()): number {
   const base = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())
   return Math.round((target - base) / 86_400_000)
 }
+
+const LIST = new Intl.ListFormat('pt-BR', { style: 'long', type: 'conjunction' })
+
+/**
+ * Duração em dias (número da API, ex.: 23.0597) por extenso e exata ao minuto:
+ * "23 dias, 1 h e 26 min". Uma etapa de segundos aparece como "menos de 1 min", não "0 dias".
+ */
+export function formatDuration(days: number | null | undefined): string {
+  if (days === null || days === undefined || !Number.isFinite(days)) return '—'
+  const total = Math.round(Math.abs(days) * 1440)
+  if (total === 0) return days === 0 ? '0 min' : 'menos de 1 min'
+  const d = Math.floor(total / 1440)
+  const h = Math.floor((total % 1440) / 60)
+  const m = total % 60
+  const parts: string[] = []
+  if (d > 0) parts.push(`${String(d)} ${d === 1 ? 'dia' : 'dias'}`)
+  if (h > 0) parts.push(`${String(h)} h`)
+  if (m > 0) parts.push(`${String(m)} min`)
+  return LIST.format(parts)
+}

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { setAuthHandlers } from '@/api/client'
@@ -80,6 +80,33 @@ describe('mesa da conta', () => {
       decision: 'CONFIRM',
       note: 'curto: sem laudo de stent',
       amount: '4000.00',
+    })
+  })
+
+  it('justificativa longa: o diálogo rola e mantém título e botões alcançáveis', async () => {
+    const { calls } = open(
+      { body: account() },
+      { 'POST /api/v1/audit/findings/f-1/decision': { body: {} } },
+    )
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirmar' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Confirmar ocorrência' })
+    // sem altura máxima, o diálogo centralizado passava da tela e cortava título e botões
+    expect(dialog).toHaveClass('max-h-[calc(100dvh-2rem)]', 'overflow-y-auto')
+    const note = within(dialog).getByLabelText('Justificativa')
+    expect(note).toHaveClass('max-h-60', 'overflow-y-auto')
+
+    const longo = 'custo pós-operatório acima da mediana, conferido na evolução clínica. '.repeat(
+      12,
+    )
+    await userEvent.click(note)
+    await userEvent.paste(longo)
+    expect(note).toHaveValue(longo)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Confirmar e glosar' }))
+    await waitFor(() => {
+      expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
+        decision: 'CONFIRM',
+        note: longo.trim(),
+      })
     })
   })
 

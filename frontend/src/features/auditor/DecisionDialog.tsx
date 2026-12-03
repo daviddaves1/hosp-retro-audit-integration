@@ -89,7 +89,7 @@ export function DecisionDialog({
         if (!open) onClose()
       }}
     >
-      <DialogContent>
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{confirming ? 'Confirmar ocorrência' : 'Descartar ocorrência'}</DialogTitle>
           <DialogDescription>

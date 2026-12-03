@@ -38,7 +38,12 @@ def _avg_days_between(
         .join(Account, Account.id == ea.account_id)
         .where(ea.milestone == a, Account.created_at >= start, Account.created_at < end)
     )
-    return round(float(seconds) / 86400, 2) if seconds is not None else None
+    return seconds_to_days(seconds)
+
+
+def seconds_to_days(seconds: Any) -> float | None:
+    """Segundos em dias, com 6 casas (~0,1 s): com 2 casas, etapas de minutos viravam "0 dias"."""
+    return round(float(seconds) / 86400, 6) if seconds is not None else None
 
 
 def summary(session: Session, start: date, end: date) -> dict[str, Any]:
@@ -138,7 +143,7 @@ def comparison(session: Session, start: date, end: date) -> list[dict[str, Any]]
     for metric, label in METRICS.items():
         base = baselines.get(metric)
         now = values[metric]
-        delta = round(now - float(base.value), 2) if base is not None and now is not None else None
+        delta = round(now - float(base.value), 6) if base is not None and now is not None else None
         out.append(
             {
                 "metric": metric,
