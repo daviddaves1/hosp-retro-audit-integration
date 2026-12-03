@@ -28,6 +28,10 @@ if [[ ! "$PUBLIC_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?$ ]]; then
   exit 1
 fi
 
+# O compose exige HOSPAUDIT_IMAGE (o deploy a define na hora e a grava em .current_image). Aqui só se
+# usa o "exec" no Keycloak, que não depende dela, mas o compose interpola o arquivo inteiro.
+HOSPAUDIT_IMAGE="${HOSPAUDIT_IMAGE:-$(cat .current_image 2> /dev/null || true)}"
+export HOSPAUDIT_IMAGE="${HOSPAUDIT_IMAGE:-nao-usada-pelo-keycloak}"
 compose() { docker compose -f docker-compose.prod.yml --env-file .env "$@"; }
 CFG=/tmp/kcadm-hospaudit.config
 kc() { compose exec -T keycloak /opt/keycloak/bin/kcadm.sh "$@" --config "$CFG"; }
