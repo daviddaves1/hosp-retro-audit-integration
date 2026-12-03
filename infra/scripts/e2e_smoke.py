@@ -339,6 +339,9 @@ def verifica_interface_web(publico: httpx.Client) -> None:
     exigidos = ("default-src 'self'", "script-src 'self';", "frame-ancestors 'none'", "object-src 'none'")
     verifica("Interface em / com CSP restritiva no gateway", all(e in csp for e in exigidos), csp)
     if r.status_code == 200:
+        scripts = re.findall(r'src="(/assets/[^"]+\.js)"', r.text)
+        tipo = publico.get(scripts[0]).headers.get("content-type", "") if scripts else ""
+        verifica("Scripts da interface com tipo JavaScript (nosniff)", "javascript" in tipo, tipo)
         rota = publico.get("/auditor/fila")
         verifica(
             "Rota da interface cai no index.html (SPA)",
