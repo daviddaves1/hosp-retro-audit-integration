@@ -75,10 +75,11 @@ entra por um adaptador próprio (`src/hospaudit/adapters/`).
 | RF04 vínculo com a guia autorizada | `PUT /api/v1/operadora/authorizations`, `audit/pre_audit.py` |
 | RF05 contrato pela carteirinha · RN04 precedência local × nacional | `PUT /api/v1/operadora/cards`, `rules_engine/engine.py` |
 | RF06–RF08 regras parametrizadas, fatal × não fatal, administrativa × assistencial | `rules_engine/kinds.py` |
-| RF09 · RNF11 IA explicável, sempre validada por humano | `rules_engine/anomaly.py` |
-| RF10–RF11 cadastro e versionamento de regras | `/api/v1/rules` |
+| RF09 · RNF11 IA explicável, sempre validada por humano: quantidade atípica, redundância terapêutica, alternativa mais barata e fase da cirurgia (genérica; exemplo cardiovascular nos dados) | `rules_engine/anomaly.py`, `rules_engine/clinical_phase.py`, `infra/seed/catalogo-farmacologico.json`, [proposta](docs/requirements/proposta-ia-auditoria-cardiovascular.md) |
+| RF10–RF11 cadastro e versionamento de regras | `/api/v1/rules`; contratos para o escopo `CONTRACT` em `GET /api/v1/admin/contracts` |
 | RF12–RF14 fila priorizada, análise, documentos sem acesso ao prontuário | `/api/v1/audit/*`, `POST /accounts/{id}/documents` |
-| RF15–RF17 notificação, contestação, resultado consolidado | `/api/v1/provider/*` |
+| RF15–RF17 notificação, contestação, resultado consolidado | `/api/v1/provider/*` (sistema do hospital com mTLS ou faturista pela web; cada glosa traz código e descrição do item) |
+| Cadastro e consulta de prestadores (gestor) | `GET`/`POST /api/v1/admin/hospitals`, `PATCH /api/v1/admin/hospitals/{code}` |
 | RF18 conferência do XML TISS | `POST /api/v1/operadora/xml-conference` |
 | RF19–RF21 marcos de tempo, indicadores, linha de base | `/api/v1/analytics/*` |
 | RF22 · RNF10 contingência (fila, reprocessamento, alertas de prazo) | `queue/`, `/api/v1/admin/jobs/dead`, `/api/v1/audit/alerts` |
@@ -139,7 +140,13 @@ curl --cacert certs/ca.crt --cert certs/hosp-a.crt --key certs/hosp-a.key \
 ```
 
 Usuários de desenvolvimento (cliente `hospaudit-cli`, *password grant* só no ambiente local):
-`auditor1`, `auditor2`, `gestor1`. Antes da primeira conta, o gestor cadastra os prestadores em
+`auditor1`, `auditor2`, `gestor1`. A interface web usa outro cliente, o `hospaudit-web`: público,
+Authorization Code + PKCE S256, sem *password grant*, com redirecionamento só para o servidor de
+desenvolvimento (`http://localhost:5173`) e o gateway (`https://localhost:8443`). O token desse cliente
+leva só os papéis das telas (`AUDITOR`, `GESTOR`, `HOSPITAL`). O faturista `faturista1` (papel
+`HOSPITAL`, prestador `HOSP-A`) entra só por esse cliente e usa o portal `/api/v1/provider/*` sem
+certificado. As rotas de integração (`/accounts`, `/adapters`, `/operadora`) continuam exclusivas dos
+sistemas, com mTLS. Antes da primeira conta, o gestor cadastra os prestadores em
 `POST /api/v1/admin/hospitals` e a operadora envia contrato, carteirinhas e guias em `/api/v1/operadora/*`.
 As senhas e segredos do realm de desenvolvimento estão em `infra/keycloak/realm-hospaudit.json` e
 **não podem ser usados fora da máquina local**.
@@ -221,13 +228,13 @@ própria máquina: `bash infra/deploy/ensaio-local.sh`.
 
 ## Próximos Passos
 
-O planejamento detalhado em **Sprints** (Backend, IA Cardiovascular, Frontend e Integração) está em
+O planejamento detalhado em **Sprints** (Backend, IA da pré-auditoria, Frontend e Integração) está em
 [`docs/ROADMAP.md`](docs/ROADMAP.md), com as decisões de integração em
 [`ADR-005`](docs/architecture/ADR-005-frontend-auth-e-governanca-assistencial.md) e a especificação da IA em
 [`docs/requirements/proposta-ia-auditoria-cardiovascular.md`](docs/requirements/proposta-ia-auditoria-cardiovascular.md).
 
 - [ ] **Sprint 1:** Destravar autenticação web (Keycloak PKCE + faturista), trava assistencial e base do Frontend + telas do Auditor.
-- [ ] **Sprint 2:** Implementar as 3 frentes de IA cardiovascular (`anomaly.py`) e telas de Gestor + Portal do Prestador.
+- [ ] **Sprint 2:** telas de Gestor + Portal do Prestador. As 3 frentes de IA (`anomaly.py`, genéricas, com o exemplo cardiovascular nos dados) já estão prontas.
 - [ ] **Sprint 3:** Integrar Frontend no Docker/Nginx/CI e executar demonstração ponta a ponta (Tasy + SGU).
 - [ ] Validar com a auditora o catálogo de regras (`infra/seed/catalogo-inicial.json`) e o leiaute real de exportação do Tasy.
 - [ ] Obter a linha de base do processo manual (RF21) e definir hospedagem/IdP de produção.

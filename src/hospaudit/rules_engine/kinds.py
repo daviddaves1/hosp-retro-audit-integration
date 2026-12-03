@@ -39,6 +39,7 @@ class Hit:
     amount: Decimal
     item: AccountItem | None = None
     evidence: dict[str, Any] = field(default_factory=dict)
+    code: str | None = None  # código da sugestão da IA (AI_...); regras usam o código da regra
 
 
 class Params(BaseModel):

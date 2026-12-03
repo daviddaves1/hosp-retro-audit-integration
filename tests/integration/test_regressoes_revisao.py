@@ -170,3 +170,59 @@ def test_auditor_so_ve_alertas_da_fila_livre_e_das_suas_contas(client, actors, p
     ]
     assert client.get("/api/v1/audit/alerts", headers=actors.auditor2).json() == []
     assert len(client.get("/api/v1/audit/alerts", headers=actors.gestor).json()) == 1
+
+
+# S1-BE-04: glosa assistencial sempre passa pelo auditor --------------------------------------
+_ASSISTENCIAL_FATAL = {
+    "name": "Alto custo como glosa automática",
+    "kind": "HIGH_COST_ITEM",
+    "params": {"min_unit_price": "500"},
+    "severity": "FATAL",
+    "glosa_type": "ASSISTENCIAL",
+    "valid_from": "2026-11-01",
+}
+
+
+def test_regra_assistencial_nao_pode_ser_fatal_na_criacao(client, actors, platform):
+    body = {**_ASSISTENCIAL_FATAL, "code": "ASSISTENCIAL_AUTOMATICA", "scope": "NATIONAL"}
+    r = client.post("/api/v1/rules", json=body, headers=actors.gestor)
+    assert r.status_code == 422, r.text
+    assert r.headers["content-type"].startswith("application/problem+json")
+    assert "ASSISTENCIAL não pode ser FATAL" in r.text
+    codes = {x["code"] for x in client.get("/api/v1/rules?active_only=false", headers=actors.gestor).json()}
+    assert "ASSISTENCIAL_AUTOMATICA" not in codes
+    # Regra administrativa objetiva continua podendo ser FATAL (glosa automática, AUTO_FATAL)
+    ok = {**body, "code": "ADMINISTRATIVA_AUTOMATICA", "glosa_type": "ADMINISTRATIVA"}
+    assert client.post("/api/v1/rules", json=ok, headers=actors.gestor).status_code == 201
+
+
+def test_regra_assistencial_nao_vira_fatal_em_nova_versao(client, actors, platform):
+    rules = client.get("/api/v1/rules", headers=actors.gestor).json()
+    high = next(r for r in rules if r["code"] == "ALTO_CUSTO_JUSTIFICATIVA")
+    r = client.post(f"/api/v1/rules/{high['id']}/versions", json=_ASSISTENCIAL_FATAL, headers=actors.gestor)
+    assert r.status_code == 422, r.text
+    versions = [
+        x
+        for x in client.get("/api/v1/rules?active_only=false", headers=actors.gestor).json()
+        if x["code"] == "ALTO_CUSTO_JUSTIFICATIVA"
+    ]
+    # Nada mudou: segue só a v1, ativa, NON_FATAL e sem fim de vigência
+    assert [(v["version"], v["active"], v["severity"], v["valid_to"]) for v in versions] == [
+        (1, True, "NON_FATAL", None)
+    ]
+
+
+def test_catalogo_com_regra_assistencial_fatal_e_recusado_inteiro(session):
+    from hospaudit.domain.models import Rule
+    from hospaudit.seed import load
+
+    catalog = {
+        "rules": [
+            {**_ASSISTENCIAL_FATAL, "code": "ADMIN_OK", "glosa_type": "ADMINISTRATIVA", "scope": "NATIONAL"},
+            {**_ASSISTENCIAL_FATAL, "code": "ASSIST_FATAL", "scope": "NATIONAL"},
+        ]
+    }
+    with pytest.raises(ValueError, match="ASSISTENCIAL não pode ser FATAL"):
+        load(session, catalog)
+    # Validação antes de gravar: nem a regra válida que vinha antes entrou
+    assert session.scalars(select(Rule.code)).all() == []

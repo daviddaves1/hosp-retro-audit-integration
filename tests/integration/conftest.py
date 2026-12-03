@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -25,6 +24,15 @@ class Actors:
             "Authorization": f"Bearer {make_token('HOSPITAL', hospital_code=HOSPITAL_B, azp='hospital-b')}"
         }
         self.operadora = {"Authorization": f"Bearer {make_token('OPERADORA', azp='sgu-integracao')}"}
+        # Faturistas (pessoas) entram pela interface web: azp = client público hospaudit-web.
+        self.faturista_a = {
+            "Authorization": "Bearer "
+            + make_token("HOSPITAL", hospital_code=HOSPITAL_A, azp="hospaudit-web", username="faturista1")
+        }
+        self.faturista_b = {
+            "Authorization": "Bearer "
+            + make_token("HOSPITAL", hospital_code=HOSPITAL_B, azp="hospaudit-web", username="faturista2")
+        }
 
 
 @pytest.fixture
@@ -36,10 +44,10 @@ def actors(make_token: Callable[..., str]) -> Actors:
 def platform(client: Any, actors: Actors) -> dict[str, Any]:
     """Plataforma pronta: catálogo de regras, dois hospitais, contrato, carteirinha e guia."""
     from hospaudit.db import get_sessionmaker
-    from hospaudit.seed import load
+    from hospaudit.seed import load, read_catalog
 
     with get_sessionmaker()() as s, s.begin():
-        load(s, json.loads(CATALOG.read_text(encoding="utf-8")))
+        load(s, read_catalog(CATALOG))
     secrets = {}
     for code in (HOSPITAL_A, HOSPITAL_B):
         r = client.post(

@@ -13,7 +13,8 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from hospaudit.domain.enums import AccountStatus, ItemCategory
+from hospaudit.domain.clock import local_date
+from hospaudit.domain.enums import AccountStatus, ClinicalPhase, ItemCategory
 
 Code = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9A-Za-z.\-]{1,20}$")]
 Identifier = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9A-Za-z.\-/ ]{3,40}$")]
@@ -54,6 +55,20 @@ class AccountItemIn(StrictModel):
             "Se o item entra no total geral. Padrão: honorários conveniados não entram (são pagos à parte)."
         ),
     )
+    performed_at: AwareDatetime | None = Field(
+        default=None,
+        description="Data e hora de execução, se o sistema de origem tiver (mesmo dia de performed_on)",
+    )
+    clinical_phase: ClinicalPhase | None = Field(
+        default=None,
+        description="Fase da cirurgia. Sem ela, a pré-auditoria infere pelo setor e pela data.",
+    )
+
+    @model_validator(mode="after")
+    def _performed_at_same_day(self) -> AccountItemIn:
+        if self.performed_at is not None and local_date(self.performed_at) != self.performed_on:
+            raise ValueError("performed_at deve ser do mesmo dia de performed_on")
+        return self
 
     @property
     def effective_counts_in_total(self) -> bool:
