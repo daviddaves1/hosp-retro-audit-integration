@@ -193,9 +193,13 @@ secrets `DEPLOY_SSH_HOST`, `DEPLOY_SSH_USER`, `DEPLOY_SSH_KEY` e `DEPLOY_SSH_KNO
 
 ## Próximos Passos
 
-- [ ] Validar com a auditora o catálogo de regras fatais e não fatais (`infra/seed/catalogo-inicial.json`).
-- [ ] Obter o leiaute real de exportação do Tasy e ajustar `adapters/tasy.py` (hoje modelado a partir do espelho impresso da conta).
-- [ ] Validar o XML contra o XSD oficial do TISS na conferência (hoje lê o subconjunto necessário).
-- [ ] Obter a linha de base do processo manual (taxa de glosa e tempo de faturamento) para o RF21.
-- [ ] Definir hospedagem da plataforma, IdP de produção e custódia das chaves.
-- [ ] Frontend do auditor e do portal do prestador.
+O planejamento detalhado em **Sprints** (Backend, IA Cardiovascular, Frontend e Integração) está em
+[`docs/ROADMAP.md`](docs/ROADMAP.md), com as decisões de integração em
+[`ADR-005`](docs/architecture/ADR-005-frontend-auth-e-governanca-assistencial.md) e a especificação da IA em
+[`docs/requirements/proposta-ia-auditoria-cardiovascular.md`](docs/requirements/proposta-ia-auditoria-cardiovascular.md).
+
+- [ ] **Sprint 1:** Destravar autenticação web (Keycloak PKCE + faturista), trava assistencial e base do Frontend + telas do Auditor.
+- [ ] **Sprint 2:** Implementar as 3 frentes de IA cardiovascular (`anomaly.py`) e telas de Gestor + Portal do Prestador.
+- [ ] **Sprint 3:** Integrar Frontend no Docker/Nginx/CI e executar demonstração ponta a ponta (Tasy + SGU).
+- [ ] Validar com a auditora o catálogo de regras (`infra/seed/catalogo-inicial.json`) e o leiaute real de exportação do Tasy.
+- [ ] Obter a linha de base do processo manual (RF21) e definir hospedagem/IdP de produção.
