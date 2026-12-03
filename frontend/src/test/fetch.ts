@@ -1,0 +1,54 @@
+/** Resposta simulada: corpo JSON (ou Blob) e status. */
+export interface Fake {
+  status?: number
+  body?: unknown
+}
+
+export type FakeHandler = (request: Request) => Fake | undefined
+
+export interface FetchCall {
+  method: string
+  path: string
+  auth: string | null
+  body: unknown
+}
+
+/**
+ * Troca o fetch global por rotas "MÉTODO /caminho" (o caminho sem a query string).
+ * Requisição sem rota responde 404, para o teste falhar de forma visível.
+ */
+export function stubFetch(routes: Record<string, Fake | FakeHandler>): FetchCall[] {
+  const calls: FetchCall[] = []
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const request = input instanceof Request ? input : new Request(String(input))
+    const url = new URL(request.url, 'http://localhost')
+    const text = request.method === 'GET' ? '' : await request.clone().text()
+    calls.push({
+      method: request.method,
+      path: url.pathname,
+      auth: request.headers.get('Authorization'),
+      body: text ? (JSON.parse(text) as unknown) : undefined,
+    })
+    const route = routes[`${request.method} ${url.pathname}`]
+    const fake = typeof route === 'function' ? route(request) : route
+    if (!fake) {
+      return problem(404, 'Não encontrado')
+    }
+    const status = fake.status ?? 200
+    if (fake.body instanceof Blob) return new Response(fake.body, { status })
+    if (status >= 400)
+      return problem(status, (fake.body as { title?: string } | undefined)?.title ?? 'Erro')
+    return new Response(fake.body === undefined ? null : JSON.stringify(fake.body), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  })
+  return calls
+}
+
+function problem(status: number, title: string): Response {
+  return new Response(JSON.stringify({ type: 'about:blank', title, status }), {
+    status,
+    headers: { 'Content-Type': 'application/problem+json' },
+  })
+}

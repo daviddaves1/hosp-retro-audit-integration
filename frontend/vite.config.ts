@@ -30,6 +30,14 @@ function apiProxy(): Record<string, ProxyOptions> {
   }
 }
 
+/** Módulos de node_modules dos pacotes dados (separador / ou \, para o build no Windows). */
+function vendor(...packages: string[]): (id: string) => boolean {
+  return (id) => {
+    const path = id.replaceAll('\\', '/')
+    return packages.some((name) => path.includes(`/node_modules/${name}/`))
+  }
+}
+
 export default defineConfig(({ command }) => ({
   plugins: [react(), tailwindcss()],
   resolve: {
@@ -42,6 +50,18 @@ export default defineConfig(({ command }) => ({
   },
   build: {
     sourcemap: false,
+    rolldownOptions: {
+      output: {
+        // Bibliotecas em pedaços próprios: mudam pouco e ficam no cache do navegador entre versões.
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: vendor('react', 'react-dom', 'react-router', 'scheduler') },
+            { name: 'ui', test: vendor('radix-ui', '@radix-ui', 'lucide-react', 'sonner') },
+            { name: 'data', test: vendor('@tanstack', 'openapi-fetch', 'oidc-client-ts') },
+          ],
+        },
+      },
+    },
   },
   test: {
     environment: 'jsdom',

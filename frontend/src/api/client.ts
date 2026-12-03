@@ -30,8 +30,15 @@ export const authMiddleware: Middleware = {
   },
 }
 
-/** Cliente único da API, tipado pelo openapi.json (mesma origem: /api/v1/...). */
-export const api = createClient<paths>({ baseUrl: '' })
+/**
+ * Cliente único da API, tipado pelo openapi.json. A API fica na mesma origem da página
+ * (o gateway em produção, o proxy do Vite em dev); a origem explícita vale também nos testes.
+ */
+export const api = createClient<paths>({
+  baseUrl: window.location.origin,
+  // Resolvido a cada chamada (e não na criação do cliente), para os testes poderem simular o fetch.
+  fetch: (request) => globalThis.fetch(request),
+})
 api.use(authMiddleware)
 
 type Result<T> =

@@ -1,7 +1,8 @@
+import type { ReactNode } from 'react'
 import type { RouteObject } from 'react-router'
 
 import { CALLBACK_PATH, SIGNED_OUT_PATH } from '@/auth/oidc'
-import { RequireAuth, RequireRole } from '@/auth/RequireAuth'
+import { RequireAuth } from '@/auth/RequireAuth'
 import { AuthCallback } from '@/pages/AuthCallback'
 import { HomeRedirect } from '@/pages/HomeRedirect'
 import { NotFound } from '@/pages/NotFound'
@@ -10,6 +11,13 @@ import { SignedOut } from '@/pages/SignedOut'
 
 import { AppShell } from './layout/AppShell'
 import { NAV } from './nav'
+import { AccountPage, AlertsPage, Guarded, QueuePage } from './pages'
+
+/** Telas já entregues, pelo caminho do menu; as demais mostram o aviso do item do ROADMAP. */
+const PAGES: Partial<Record<string, ReactNode>> = {
+  '/auditoria/fila': <QueuePage />,
+  '/auditoria/alertas': <AlertsPage />,
+}
 
 export const routes: RouteObject[] = [
   { path: CALLBACK_PATH, element: <AuthCallback /> },
@@ -26,11 +34,17 @@ export const routes: RouteObject[] = [
       ...NAV.map((item) => ({
         path: item.path,
         element: (
-          <RequireRole roles={item.roles}>
-            <PlannedPage item={item} />
-          </RequireRole>
+          <Guarded roles={item.roles}>{PAGES[item.path] ?? <PlannedPage item={item} />}</Guarded>
         ),
       })),
+      {
+        path: '/auditoria/contas/:accountId',
+        element: (
+          <Guarded roles={['AUDITOR', 'GESTOR']}>
+            <AccountPage />
+          </Guarded>
+        ),
+      },
       { path: '*', element: <NotFound /> },
     ],
   },

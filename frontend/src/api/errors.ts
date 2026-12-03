@@ -82,3 +82,8 @@ export function toApiError(status: number, body: unknown): ApiError {
 export function networkError(): ApiError {
   return new ApiError(0, 'Sem conexão com o servidor', 'Verifique a rede e tente novamente.')
 }
+
+/** Texto curto para avisos (toast). */
+export function errorMessage(error: unknown): string {
+  return error instanceof ApiError ? error.message : 'Algo deu errado. Tente de novo.'
+}
