@@ -7,6 +7,15 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-03
+
+### Fixed
+- Interface em branco na produção: os gateways não incluíam o `mime.types` do nginx, os módulos
+  JavaScript saíam como `text/plain` e, com `X-Content-Type-Options: nosniff`, o navegador não os
+  executava. O teste de ponta a ponta passa a conferir o tipo dos scripts da interface.
+- `scripts/keycloak-web-client.sh` parava antes de chegar ao Keycloak porque o compose de produção
+  exige `HOSPAUDIT_IMAGE`, definida só durante o deploy; agora ele a lê do `.current_image`.
+
 ## [2.2.0] - 2026-12-03
 
 Interface web servida pelo gateway e IA da pré-auditoria. No servidor que já está no ar, rode uma vez

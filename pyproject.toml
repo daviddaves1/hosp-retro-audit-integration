@@ -1,6 +1,6 @@
 [project]
 name = "hospaudit"
-version = "2.2.0"
+version = "2.2.1"
 description = "Plataforma de pré-auditoria de contas hospitalares antes do XML TISS (integração hospital × operadora)"
 readme = "README.md"
 license = { text = "MIT" }
