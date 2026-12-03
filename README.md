@@ -185,6 +185,9 @@ e a variável `PRODUCTION_DEPLOY_ENABLED`) está em
 [docs/operacao/producao-aws.md](docs/operacao/producao-aws.md). Para ensaiar a produção na
 própria máquina: `bash infra/deploy/ensaio-local.sh`.
 
+Os roteiros de uso de cada perfil (auditor, faturista e gestor), dos sistemas simulados (Tasy e SGU) e
+da demonstração completa estão em [docs/operacao/roteiros-de-uso.md](docs/operacao/roteiros-de-uso.md).
+
 ---
 
 ## Estrutura do Repositório
