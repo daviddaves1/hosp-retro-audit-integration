@@ -31,8 +31,8 @@
 - [ ] **S1-BE-05 | Re-exportar `docs/architecture/openapi.json`** após os novos endpoints.
 
 ### Frente Frontend (`feat/frontend-web`)
-- [ ] **S1-FE-01 | Setup do projeto `frontend/`:** React + TypeScript + Vite + Tailwind CSS + `shadcn/ui` + TanStack Query + React Router + `oidc-client-ts`.
-- [ ] **S1-FE-02 | Contrato tipado automático:** gerar `src/api/schema.d.ts` via `openapi-typescript` a partir de `docs/architecture/openapi.json` e criar cliente HTTP único (Bearer token + refresh + tratamento de `application/problem+json`).
+- [x] **S1-FE-01 | Setup do projeto `frontend/`:** React + TypeScript + Vite + Tailwind CSS + `shadcn/ui` + TanStack Query + React Router + `oidc-client-ts`.
+- [x] **S1-FE-02 | Contrato tipado automático:** gerar `src/api/schema.d.ts` via `openapi-typescript` a partir de `docs/architecture/openapi.json` e criar cliente HTTP único (Bearer token + refresh + tratamento de `application/problem+json`).
 - [ ] **S1-FE-03 | Autenticação PKCE e Shell por Perfil:** login via Keycloak (`hospaudit-web`), extração de roles (`AUDITOR`, `GESTOR`, `HOSPITAL`), `ProtectedRoute` e layout base (Sidebar + Topbar).
 - [ ] **S1-FE-04 | Telas do Auditor (v1):**
   - Fila priorizada (`GET /api/v1/audit/queue`, `mine=true`, alertas de prazo `/alerts`, botão `claim`);
