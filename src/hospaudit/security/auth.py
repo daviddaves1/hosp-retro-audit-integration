@@ -4,6 +4,10 @@
   expiração obrigatórios.
 - Sistemas (hospital e operadora) usam client credentials. Opcionalmente, a identidade do token é
   amarrada ao certificado de cliente verificado pelo gateway mTLS (RNF02).
+- Pessoas entram pela interface web (client público ``hospaudit-web``, PKCE). O ``azp`` assinado do
+  token separa a pessoa do sistema: o faturista do hospital usa o portal ``/provider`` sem
+  certificado, mas nunca as rotas de integração (``/accounts``, ``/adapters``, ``/operadora``),
+  que continuam exclusivas dos sistemas com mTLS (ADR-003).
 """
 
 from __future__ import annotations
@@ -35,6 +39,7 @@ class Principal:
     actor: str
     roles: frozenset[Role]
     hospital_code: str | None = None
+    via_web: bool = False  # token emitido para a interface web (pessoa), não para um sistema
     claims: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
 
     def has(self, *roles: Role) -> bool:
@@ -101,8 +106,16 @@ def _unauthorized(detail: str = "credenciais inválidas") -> HTTPException:
 
 
 def _check_client_cert_binding(request: Request, principal: Principal, settings: Settings) -> None:
-    """Exige que sistemas venham pelo gateway mTLS e que o CN do certificado bata com o token."""
-    if not settings.require_client_cert_binding or not principal.has(Role.HOSPITAL, Role.OPERADORA):
+    """Exige que sistemas venham pelo gateway mTLS e que o CN do certificado bata com o token.
+
+    Pessoas (token da interface web) não têm certificado; o que as impede de usar as rotas de
+    integração é ``require_system_roles``, que vale mesmo sem o vínculo mTLS ligado.
+    """
+    if (
+        principal.via_web
+        or not settings.require_client_cert_binding
+        or not principal.has(Role.HOSPITAL, Role.OPERADORA)
+    ):
         return
     if request.headers.get(CLIENT_VERIFY_HEADER) != "SUCCESS":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "certificado de cliente obrigatório")
@@ -138,6 +151,7 @@ def get_principal(
         actor=actor,
         roles=roles,
         hospital_code=str(hospital_code) if hospital_code else None,
+        via_web=claims.get("azp") == settings.oidc_web_client_id,
         claims=claims,
     )
     _check_client_cert_binding(request, principal, settings)
@@ -145,20 +159,39 @@ def get_principal(
     return principal
 
 
+def _ensure_roles(principal: Principal, roles: tuple[Role, ...]) -> None:
+    if not principal.has(*roles):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "perfil sem permissão para esta operação")
+
+
 def require_roles(*roles: Role) -> Callable[..., Principal]:
     """Dependência que exige ao menos um dos perfis informados."""
 
     def _dep(principal: Annotated[Principal, Depends(get_principal)]) -> Principal:
-        if not principal.has(*roles):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "perfil sem permissão para esta operação")
+        _ensure_roles(principal, roles)
+        return principal
+
+    return _dep
+
+
+def require_system_roles(*roles: Role) -> Callable[..., Principal]:
+    """Como ``require_roles``, mas só para sistemas: recusa token emitido para a interface web."""
+
+    def _dep(principal: Annotated[Principal, Depends(get_principal)]) -> Principal:
+        _ensure_roles(principal, roles)
+        if principal.via_web:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "rota exclusiva de integração entre sistemas")
         return principal
 
     return _dep
 
 
 CurrentPrincipal = Annotated[Principal, Depends(get_principal)]
+# Portal do prestador: sistema do hospital (com mTLS) ou faturista pela interface web.
 HospitalPrincipal = Annotated[Principal, Depends(require_roles(Role.HOSPITAL))]
+# Recepção de contas e documentos: só o sistema do hospital.
+SystemHospitalPrincipal = Annotated[Principal, Depends(require_system_roles(Role.HOSPITAL))]
 AuditorPrincipal = Annotated[Principal, Depends(require_roles(Role.AUDITOR))]
 GestorPrincipal = Annotated[Principal, Depends(require_roles(Role.GESTOR))]
 AuditorOrGestorPrincipal = Annotated[Principal, Depends(require_roles(Role.AUDITOR, Role.GESTOR))]
-OperadoraPrincipal = Annotated[Principal, Depends(require_roles(Role.OPERADORA))]
+OperadoraPrincipal = Annotated[Principal, Depends(require_system_roles(Role.OPERADORA))]

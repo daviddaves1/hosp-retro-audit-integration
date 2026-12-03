@@ -84,3 +84,38 @@ def test_token_web_carrega_so_os_papeis_das_telas(realm: dict[str, Any], web: di
     assert sorted(mappings[0]["roles"]) == ["AUDITOR", "GESTOR", "HOSPITAL"]
     realm_roles = {r["name"] for r in realm["roles"]["realm"]}
     assert set(mappings[0]["roles"]) <= realm_roles
+
+
+def _user(realm: dict[str, Any], username: str) -> dict[str, Any]:
+    matches = [u for u in realm["users"] if u["username"] == username]
+    assert len(matches) == 1, f"esperado exatamente um usuário {username}"
+    return matches[0]
+
+
+def test_faturista_de_desenvolvimento_e_pessoa_do_hospital_a(realm: dict[str, Any]) -> None:
+    faturista = _user(realm, "faturista1")
+    assert faturista["realmRoles"] == ["HOSPITAL"]
+    assert faturista["attributes"]["hospital_code"] == ["HOSP-A"]
+    assert "serviceAccountClientId" not in faturista
+
+
+def test_client_web_leva_o_hospital_code_do_usuario_para_o_token(web: dict[str, Any]) -> None:
+    mappers = [m for m in web["protocolMappers"] if m["config"].get("claim.name") == "hospital_code"]
+    assert len(mappers) == 1
+    mapper = mappers[0]
+    # Vem do atributo do usuário (não fixo no client, como nos clients dos sistemas)
+    assert mapper["protocolMapper"] == "oidc-usermodel-attribute-mapper"
+    assert mapper["config"]["user.attribute"] == "hospital_code"
+    assert mapper["config"]["access.token.claim"] == "true"
+    assert mapper["config"]["multivalued"] == "false"
+
+
+def test_so_o_admin_altera_o_hospital_code(realm: dict[str, Any]) -> None:
+    """Se o faturista editasse o próprio atributo, veria as contas de outro prestador."""
+    providers = realm["components"]["org.keycloak.userprofile.UserProfileProvider"]
+    assert len(providers) == 1
+    profile = json.loads(providers[0]["config"]["kc.user.profile.config"][0])
+    attrs = {a["name"]: a for a in profile["attributes"]}
+    assert attrs["hospital_code"]["permissions"] == {"view": ["admin"], "edit": ["admin"]}
+    # Atributos fora do perfil declarado não são aceitos (política padrão: desabilitada)
+    assert "unmanagedAttributePolicy" not in profile

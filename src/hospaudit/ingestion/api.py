@@ -19,7 +19,7 @@ from hospaudit.ingestion.documents import store_attachment
 from hospaudit.ingestion.schemas import AccountAccepted, AccountIn, AccountRejection, DocumentOut
 from hospaudit.ingestion.service import IngestionResult, ingest_account
 from hospaudit.security import audit_trail
-from hospaudit.security.auth import HospitalPrincipal
+from hospaudit.security.auth import SystemHospitalPrincipal
 
 router = APIRouter(prefix="/api/v1", tags=["recepção (hospital)"])
 
@@ -47,13 +47,15 @@ def _response(result: IngestionResult) -> JSONResponse:
     responses={200: {"description": "Reenvio idempotente"}, 422: {"model": AccountRejection}},
     summary="Recebe a conta fechada no formato canônico (RF01/RF02)",
 )
-def submit_account(payload: AccountIn, principal: HospitalPrincipal, session: DbSession) -> JSONResponse:
+def submit_account(
+    payload: AccountIn, principal: SystemHospitalPrincipal, session: DbSession
+) -> JSONResponse:
     result = ingest_account(session, principal, payload, source_system="canonical", source_version="1")
     return _response(result)
 
 
 @router.get("/adapters", summary="Sistemas hospitalares e versões suportadas")
-def list_adapters(principal: HospitalPrincipal) -> dict[str, list[str]]:
+def list_adapters(principal: SystemHospitalPrincipal) -> dict[str, list[str]]:
     return {name: list(versions) for name, versions in adapters.available().items()}
 
 
@@ -67,7 +69,7 @@ def submit_native_account(
     system: Annotated[str, Path(pattern=r"^[a-z0-9_-]{2,20}$")],
     version: Annotated[str, Path(pattern=r"^[0-9A-Za-z._-]{1,20}$")],
     payload: Annotated[dict[str, Any], Body()],
-    principal: HospitalPrincipal,
+    principal: SystemHospitalPrincipal,
     session: DbSession,
 ) -> JSONResponse:
     try:
@@ -87,7 +89,7 @@ def submit_native_account(
 def upload_document(
     account_id: uuid.UUID,
     file: Annotated[UploadFile, File()],
-    principal: HospitalPrincipal,
+    principal: SystemHospitalPrincipal,
     session: DbSession,
 ) -> DocumentOut:
     limit = get_settings().max_attachment_bytes

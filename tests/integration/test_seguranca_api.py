@@ -163,6 +163,66 @@ def test_vinculo_com_certificado_mtls(app, client, actors, platform):
         app.dependency_overrides.pop(get_settings)
 
 
+def test_faturista_web_usa_o_portal_sem_certificado(app, client, actors, platform):
+    """S1-BE-02 (ADR-003): a pessoa do hospital entra pela web; o sistema continua com mTLS."""
+    account_id = client.post("/api/v1/accounts", json=account_payload(), headers=actors.hospital_a).json()[
+        "account_id"
+    ]
+    run_worker()
+    strict = Settings(require_client_cert_binding=True)
+    app.dependency_overrides[get_settings] = lambda: strict
+    try:
+        # Faturista: portal liberado sem certificado, só com as contas do próprio hospital
+        r = client.get("/api/v1/provider/accounts", headers=actors.faturista_a)
+        assert r.status_code == 200
+        assert [a["id"] for a in r.json()] == [account_id]
+        assert (
+            client.get(f"/api/v1/provider/accounts/{account_id}", headers=actors.faturista_a).status_code
+            == 200
+        )
+        assert client.get("/api/v1/provider/notifications", headers=actors.faturista_a).status_code == 200
+        # Isolamento por hospital_code vale igual para a pessoa
+        assert client.get("/api/v1/provider/accounts", headers=actors.faturista_b).json() == []
+        assert (
+            client.get(f"/api/v1/provider/accounts/{account_id}", headers=actors.faturista_b).status_code
+            == 404
+        )
+        # O sistema do hospital continua obrigado a usar mTLS no portal
+        assert client.get("/api/v1/provider/accounts", headers=actors.hospital_a).status_code == 403
+    finally:
+        app.dependency_overrides.pop(get_settings)
+
+
+@pytest.mark.parametrize("strict", [False, True], ids=["sem-vinculo-mtls", "com-vinculo-mtls"])
+def test_faturista_web_nunca_usa_as_rotas_de_integracao(app, client, actors, make_token, platform, strict):
+    """Token da interface web não envia conta nem documento, nem com certificado válido."""
+    account_id = client.post("/api/v1/accounts", json=account_payload(), headers=actors.hospital_a).json()[
+        "account_id"
+    ]
+    app.dependency_overrides[get_settings] = lambda: Settings(require_client_cert_binding=strict)
+    cert_a = {"X-SSL-Client-Verify": "SUCCESS", "X-SSL-Client-CN": HOSPITAL_A}
+    try:
+        for extra in ({}, cert_a):
+            web = {**actors.faturista_a, **extra}
+            assert client.post("/api/v1/accounts", json=account_payload(), headers=web).status_code == 403
+            assert client.get("/api/v1/adapters", headers=web).status_code == 403
+            assert client.post("/api/v1/adapters/tasy/1/accounts", json={}, headers=web).status_code == 403
+            pdf = {"file": ("x.pdf", b"%PDF-1.4 x", "application/pdf")}
+            r = client.post(f"/api/v1/accounts/{account_id}/documents", files=pdf, headers=web)
+            assert r.status_code == 403
+        # Nem a operadora: mesmo que um token web trouxesse o papel, a integração do SGU é só de sistema
+        web_operadora = {"Authorization": f"Bearer {make_token('OPERADORA', azp='hospaudit-web')}"}
+        assert (
+            client.put("/api/v1/operadora/cards", json={"cards": []}, headers=web_operadora).status_code
+            == 403
+        )
+        # Pessoa com papel HOSPITAL e sem hospital_code continua barrada
+        sem_codigo = {"Authorization": f"Bearer {make_token('HOSPITAL', azp='hospaudit-web')}"}
+        assert client.get("/api/v1/provider/accounts", headers=sem_codigo).status_code == 403
+    finally:
+        app.dependency_overrides.pop(get_settings)
+
+
 def test_trilha_e_imutavel_no_banco(client, actors, platform):
     from sqlalchemy.exc import DBAPIError
 

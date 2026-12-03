@@ -12,11 +12,17 @@ Uso (com o ambiente no ar): uv run --locked --no-build --no-sync python infra/sc
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import html
 import json
 import os
+import re
+import secrets
 import ssl
 import sys
 import time
+import urllib.parse
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -32,7 +38,9 @@ GATEWAY = os.environ.get("E2E_GATEWAY_URL", "https://localhost:8443")
 KEYCLOAK = os.environ.get("E2E_KEYCLOAK_URL", "http://localhost:8080")
 CERTS = Path(os.environ.get("E2E_CERTS_DIR", ROOT / "infra" / "certs"))
 REALM = json.loads((ROOT / "infra" / "keycloak" / "realm-hospaudit.json").read_text(encoding="utf-8"))
-TOKEN_URL = f"{KEYCLOAK}/realms/hospaudit/protocol/openid-connect/token"
+OIDC = f"{KEYCLOAK}/realms/hospaudit/protocol/openid-connect"
+TOKEN_URL = f"{OIDC}/token"
+WEB_REDIRECT = "http://localhost:5173/callback"
 
 
 def _porta_do_env(nome: str, padrao: str) -> str:
@@ -105,6 +113,134 @@ def token_de_pessoa(username: str) -> dict[str, str]:
     )
     r.raise_for_status()
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def _b64url(dados: bytes) -> str:
+    return base64.urlsafe_b64encode(dados).rstrip(b"=").decode()
+
+
+def claims_do_token(cabecalho: dict[str, str]) -> dict[str, Any]:
+    """Lê (sem validar: quem valida é a API) o corpo do JWT para conferir os claims emitidos."""
+    corpo = cabecalho["Authorization"].removeprefix("Bearer ").split(".")[1]
+    return dict(json.loads(base64.urlsafe_b64decode(corpo + "=" * (-len(corpo) % 4))))
+
+
+def token_pkce(
+    username: str, client_id: str = "hospaudit-web", redirect_uri: str = WEB_REDIRECT
+) -> dict[str, str]:
+    """Login de pessoa como o navegador faz: Authorization Code + PKCE S256 no formulário do Keycloak."""
+    verificador = _b64url(secrets.token_bytes(32))
+    params = {
+        "client_id": client_id,
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": "openid",
+        "state": secrets.token_hex(8),
+        "code_challenge": _b64url(hashlib.sha256(verificador.encode()).digest()),
+        "code_challenge_method": "S256",
+    }
+    with httpx.Client(follow_redirects=False, **SEM_PROXY) as navegador:
+        pagina = navegador.get(f"{OIDC}/auth", params=params)
+        pagina.raise_for_status()
+        acao = re.search(r'action="([^"]+)"', pagina.text)
+        if acao is None:
+            raise RuntimeError("formulário de login do Keycloak não encontrado")
+        # O Keycloak marca os cookies da sessão de login como Secure; o navegador os aceita em
+        # localhost, o httpx não os reenvia por http. Reenvia explicitamente.
+        cookies = "; ".join(f"{k}={v}" for k, v in navegador.cookies.items())
+        r = navegador.post(
+            html.unescape(acao.group(1)),
+            data={"username": username, "password": senha_do_usuario(username)},
+            headers={"Cookie": cookies},
+        )
+    destino = r.headers.get("location", "")
+    codigo = urllib.parse.parse_qs(urllib.parse.urlparse(destino).query).get("code")
+    if r.status_code != 302 or not codigo:
+        raise RuntimeError(f"login PKCE de {username} não devolveu o code ({r.status_code})")
+    r = httpx.post(
+        TOKEN_URL,
+        data={
+            "grant_type": "authorization_code",
+            "client_id": client_id,
+            "code": codigo[0],
+            "redirect_uri": redirect_uri,
+            "code_verifier": verificador,
+        },
+        **SEM_PROXY,
+    )
+    r.raise_for_status()
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def verifica_faturista_web(publico: httpx.Client, hospital: httpx.Client, account_id: str) -> None:
+    """S1-BE-02: o faturista usa o portal pelo navegador; as rotas de integração seguem com mTLS."""
+    h_faturista = token_pkce("faturista1")
+    claims = claims_do_token(h_faturista)
+    verifica(
+        "Faturista entra pela web (PKCE) com hospital_code no token",
+        claims.get("hospital_code") == HOSPITAL_A and claims.get("azp") == "hospaudit-web",
+        str({k: claims.get(k) for k in ("azp", "hospital_code")}),
+    )
+    r = publico.get(f"/api/v1/provider/accounts/{account_id}", headers=h_faturista)
+    verifica("Faturista vê a conta do hospital no portal, sem certificado", r.status_code == 200, r.text)
+    r = publico.get("/api/v1/provider/accounts", headers=token_de_sistema("hospital-a"))
+    verifica("Sistema do hospital no portal sem certificado → 403 na API", r.status_code == 403, r.text)
+    for nome, cliente in (("sem", publico), ("com", hospital)):
+        r = cliente.post("/api/v1/accounts", json=account_payload("FATURISTA"), headers=h_faturista)
+        verifica(f"Faturista não envia conta ({nome} certificado) → 403", r.status_code == 403, r.text)
+
+    verifica_hospital_code_so_admin()
+
+
+def verifica_hospital_code_so_admin() -> None:
+    """O faturista não troca o próprio hospital_code pela API de conta do Keycloak.
+
+    Os usuários do realm não recebem os papéis da conta (``manage-account``). Para provar a segunda
+    barreira (user profile: ``hospital_code`` só o admin edita), o teste concede esses papéis ao
+    faturista neste ambiente efêmero e tenta a alteração.
+    """
+    admin_token = httpx.post(
+        f"{KEYCLOAK}/realms/master/protocol/openid-connect/token",
+        data={
+            "grant_type": "password",
+            "client_id": "admin-cli",
+            "username": "admin",
+            "password": variavel_do_env("KEYCLOAK_ADMIN_PASSWORD"),
+        },
+        **SEM_PROXY,
+    ).json()["access_token"]
+    h_admin = {"Authorization": f"Bearer {admin_token}"}
+    admin = f"{KEYCLOAK}/admin/realms/hospaudit"
+    params = {"username": "faturista1", "exact": "true"}
+    usuario = httpx.get(f"{admin}/users", params=params, headers=h_admin, **SEM_PROXY).json()[0]["id"]
+    conta = httpx.get(f"{admin}/clients", params={"clientId": "account"}, headers=h_admin, **SEM_PROXY)
+    conta_id = conta.json()[0]["id"]
+    papeis = [
+        p
+        for p in httpx.get(f"{admin}/clients/{conta_id}/roles", headers=h_admin, **SEM_PROXY).json()
+        if p["name"] in ("manage-account", "view-profile")
+    ]
+    httpx.post(
+        f"{admin}/users/{usuario}/role-mappings/clients/{conta_id}",
+        json=papeis,
+        headers=h_admin,
+        **SEM_PROXY,
+    ).raise_for_status()
+
+    conta_url = f"{KEYCLOAK}/realms/hospaudit/account"
+    h_console = {
+        **token_pkce("faturista1", "account-console", f"{conta_url}/"),
+        "Accept": "application/json",
+    }
+    perfil = httpx.get(conta_url, headers=h_console, **SEM_PROXY).json()
+    perfil["attributes"] = {**perfil.get("attributes", {}), "hospital_code": ["HOSP-B"]}
+    r = httpx.post(conta_url, json=perfil, headers=h_console, **SEM_PROXY)
+    depois = claims_do_token(token_pkce("faturista1")).get("hospital_code")
+    verifica(
+        "Faturista não altera o próprio hospital_code no Keycloak",
+        r.status_code == 400 and "read-only" in r.text and depois == HOSPITAL_A,
+        f"{r.status_code} {r.text[:120]} depois={depois}",
+    )
 
 
 def espera(nome: str, condicao: Callable[[], bool], limite_s: float, intervalo_s: float = 2.0) -> bool:
@@ -255,6 +391,8 @@ def executa() -> int:
     r = publico.get("/api/v1/audit/queue", headers=h_auditor)
     na_fila = r.status_code == 200 and any(e["account_id"] == account_id for e in r.json())
     verifica("Auditor vê a conta na fila priorizada", na_fila, r.text)
+
+    verifica_faturista_web(publico, hospital, account_id)
 
     r = publico.get("/api/v1/admin/audit-log/verify", headers=h_gestor)
     integra = r.status_code == 200 and r.json().get("valid") is True

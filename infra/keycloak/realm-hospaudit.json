@@ -10,7 +10,7 @@
     "realm": [
       {
         "name": "HOSPITAL",
-        "description": "Sistema do prestador (client credentials)"
+        "description": "Prestador: sistema do hospital (client credentials + mTLS) ou faturista pela interface web"
       },
       {
         "name": "AUDITOR",
@@ -202,6 +202,21 @@
             "id.token.claim": "false",
             "introspection.token.claim": "true"
           }
+        },
+        {
+          "name": "hospital-code",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "hospital_code",
+            "claim.name": "hospital_code",
+            "jsonType.label": "String",
+            "multivalued": "false",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
         }
       ]
     }
@@ -216,6 +231,19 @@
       ]
     }
   ],
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "subComponents": {},
+        "config": {
+          "kc.user.profile.config": [
+            "{\"attributes\": [{\"name\": \"username\", \"displayName\": \"${username}\", \"validations\": {\"length\": {\"min\": 3, \"max\": 255}, \"username-prohibited-characters\": {}, \"up-username-not-idn-homograph\": {}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"email\", \"displayName\": \"${email}\", \"validations\": {\"email\": {}, \"length\": {\"max\": 255}}, \"required\": {\"roles\": [\"user\"]}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"firstName\", \"displayName\": \"${firstName}\", \"validations\": {\"length\": {\"max\": 255}, \"person-name-prohibited-characters\": {}}, \"required\": {\"roles\": [\"user\"]}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"lastName\", \"displayName\": \"${lastName}\", \"validations\": {\"length\": {\"max\": 255}, \"person-name-prohibited-characters\": {}}, \"required\": {\"roles\": [\"user\"]}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"hospital_code\", \"displayName\": \"Código do prestador\", \"validations\": {\"pattern\": {\"pattern\": \"^[0-9A-Za-z._-]{1,64}$\", \"error-message\": \"código do prestador inválido\"}}, \"permissions\": {\"view\": [\"admin\"], \"edit\": [\"admin\"]}, \"multivalued\": false}], \"groups\": [{\"name\": \"user-metadata\", \"displayHeader\": \"User metadata\", \"displayDescription\": \"Attributes, which refer to user metadata\"}]}"
+          ]
+        }
+      }
+    ]
+  },
   "users": [
     {
       "username": "service-account-hospital-a",
@@ -293,6 +321,29 @@
       ],
       "realmRoles": [
         "GESTOR"
+      ]
+    },
+    {
+      "username": "faturista1",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Faturista",
+      "lastName": "Um",
+      "email": "faturista1@hospaudit.local",
+      "attributes": {
+        "hospital_code": [
+          "HOSP-A"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "faturista1-dev-local",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "HOSPITAL"
       ]
     }
   ]

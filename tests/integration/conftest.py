@@ -25,6 +25,15 @@ class Actors:
             "Authorization": f"Bearer {make_token('HOSPITAL', hospital_code=HOSPITAL_B, azp='hospital-b')}"
         }
         self.operadora = {"Authorization": f"Bearer {make_token('OPERADORA', azp='sgu-integracao')}"}
+        # Faturistas (pessoas) entram pela interface web: azp = client público hospaudit-web.
+        self.faturista_a = {
+            "Authorization": "Bearer "
+            + make_token("HOSPITAL", hospital_code=HOSPITAL_A, azp="hospaudit-web", username="faturista1")
+        }
+        self.faturista_b = {
+            "Authorization": "Bearer "
+            + make_token("HOSPITAL", hospital_code=HOSPITAL_B, azp="hospaudit-web", username="faturista2")
+        }
 
 
 @pytest.fixture

@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     oidc_jwks_cache_seconds: int = 300
     oidc_allowed_algorithms: list[str] = ["RS256", "ES256"]
     hospital_claim: str = "hospital_code"
+    # Client público da interface web: tokens com este ``azp`` são de pessoas, nunca de sistemas.
+    oidc_web_client_id: str = "hospaudit-web"
 
     # --- mTLS na borda --------------------------------------------------------------------------
     # Quando ativo, chamadas de sistemas (hospital/operadora) precisam chegar pelo gateway com
