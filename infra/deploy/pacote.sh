@@ -18,9 +18,16 @@ cp "$ROOT/infra/deploy/postgres/20-keycloak-db.sh" "$tmp/postgres/"
 cp -R "$ROOT/infra/observability/." "$tmp/observability/"
 cp "$ROOT/infra/scripts/gen-dev-certs.sh" "$tmp/scripts/gen-certs.sh"
 cp "$ROOT/infra/deploy/servidor-bootstrap.sh" "$ROOT/infra/deploy/sobe-versao.sh" \
-   "$ROOT/infra/deploy/verifica-producao.sh" "$tmp/scripts/"
+   "$ROOT/infra/deploy/verifica-producao.sh" "$ROOT/infra/deploy/keycloak-web-client.sh" "$tmp/scripts/"
 
-# Os contêineres (postgres, prometheus, grafana) leem estes arquivos com usuários próprios.
+# Interface web: build do frontend (o CD roda "npm ci && npm run build" antes do deploy).
+if [[ ! -f "$ROOT/frontend/dist/index.html" ]]; then
+  echo "Sem o build da interface: rode 'cd frontend && npm ci && npm run build' antes." >&2
+  exit 1
+fi
+cp -R "$ROOT/frontend/dist" "$tmp/web"
+
+# Os contêineres (postgres, prometheus, grafana, gateway) leem estes arquivos com usuários próprios.
 chmod -R a+rX,go-w "$tmp"
 chmod 755 "$tmp"/scripts/*.sh "$tmp"/postgres/*.sh
 tar czf - -C "$tmp" --owner=0 --group=0 .

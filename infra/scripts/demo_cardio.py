@@ -19,13 +19,28 @@ Passos (rode na raiz do repositório, com o ambiente no ar):
     bash infra/scripts/demo_cardio.sh pagar      # SGU registra o pagamento
     bash infra/scripts/demo_cardio.sh tudo       # todos os passos em sequência (ensaio completo)
 
-Só dados sintéticos (tests/fixtures/contas_cardio.py) e as credenciais do realm de
-DESENVOLVIMENTO. Cada ``preparar`` usa guias novas (G-DEMO-<rodada>-N), então dá para repetir.
+Antes das contas suspeitas, o ``preparar`` manda e finaliza ``HISTORICO`` contas normais de cada
+procedimento: os detectores que comparam com o histórico precisam dessa amostra mínima (num banco
+novo, como o da produção, ela ainda não existe).
+
+Alvo: por padrão, o ambiente local (credenciais do realm de DESENVOLVIMENTO). Para outro ambiente,
+como a produção, use variáveis de ambiente:
+
+    DEMO_HOST=<ip-ou-dns> DEMO_PORT=443 DEMO_CERTS_DIR=/opt/hospaudit/pki \
+    DEMO_SECRETS_FILE=/opt/hospaudit/.env.keycloak bash infra/scripts/demo_cardio.sh preparar
+
+- ``DEMO_HOST``/``DEMO_PORT``: o gateway (API e Keycloak na mesma origem); porta padrão 443;
+- ``DEMO_CERTS_DIR``: ``ca.crt``, ``hosp-a.crt/.key`` e ``sgu.crt/.key`` (certificados de cliente);
+- ``DEMO_SECRETS_FILE``: segredos dos clients e senhas dos usuários (formato do ``.env.keycloak``).
+
+Só dados sintéticos (tests/fixtures/contas_cardio.py). Cada ``preparar`` usa guias novas
+(G-DEMO-<rodada>-N e G-HIST-<rodada>-NK), então dá para repetir.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import time
 import uuid
@@ -36,10 +51,19 @@ from typing import Any
 
 import httpx
 
+_HOST = os.environ.get("DEMO_HOST", "")
+_PORT = os.environ.get("DEMO_PORT", "443")
+if _HOST:
+    _ORIGEM = f"https://{_HOST}" if _PORT == "443" else f"https://{_HOST}:{_PORT}"
+    os.environ["E2E_GATEWAY_URL"] = _ORIGEM
+    os.environ["E2E_KEYCLOAK_URL"] = _ORIGEM  # o Keycloak é publicado pelo mesmo gateway
+if os.environ.get("DEMO_CERTS_DIR"):
+    os.environ["E2E_CERTS_DIR"] = os.environ["DEMO_CERTS_DIR"]
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import e2e_smoke as e2e
-from tests.fixtures.contas import CARD_A, HOSPITAL_A
-from tests.fixtures.contas_cardio import CARDIO_CASES, cardio_authorization, cardio_payload
+import e2e_smoke as e2e  # noqa: E402
+from tests.fixtures.contas import CARD_A, HOSPITAL_A, declared_total  # noqa: E402
+from tests.fixtures.contas_cardio import CARDIO_CASES, UTI, cardio_authorization, cardio_payload  # noqa: E402
 
 PREFIX = "DEMO-CARDIO"
 TASY_VERSION = "2021"
@@ -47,6 +71,31 @@ CONTRACT = "PLANO-DEMO-LOCAL"
 # Qual conta o faturista contesta no ensaio; as outras ele aceita.
 CONTESTED_CASE = "STENT"
 NOTE = "Conferido com a prescrição e a descrição cirúrgica (demonstração, dados sintéticos)."
+# Contas normais finalizadas por procedimento antes das suspeitas (amostra mínima dos detectores).
+HISTORICO = 5
+
+# Login do faturista como no navegador: o redirect tem de ser um dos cadastrados no client web.
+REDIRECT_WEB = f"{e2e.GATEWAY}/auth/callback" if _HOST else e2e.WEB_REDIRECT
+if _HOST:
+    # Fora da máquina local, o Keycloak também responde em HTTPS, com a CA do ambiente.
+    e2e.SEM_PROXY["verify"] = e2e.tls()
+
+_SEGREDO_DO_CLIENT = {"hospital-a": "HOSPITAL_A_CLIENT_SECRET", "sgu-integracao": "SGU_CLIENT_SECRET"}
+if os.environ.get("DEMO_SECRETS_FILE"):
+    _SEGREDOS = dict(
+        linha.split("=", 1)
+        for linha in Path(os.environ["DEMO_SECRETS_FILE"]).read_text(encoding="utf-8").splitlines()
+        if "=" in linha and not linha.lstrip().startswith("#")
+    )
+
+    def _segredo(client_id: str) -> str:
+        return _SEGREDOS[_SEGREDO_DO_CLIENT[client_id]]
+
+    def _senha(username: str) -> str:
+        return _SEGREDOS[f"{username.upper()}_PASSWORD"]
+
+    e2e.segredo_do_cliente = _segredo
+    e2e.senha_do_usuario = _senha
 
 
 # --- clientes ------------------------------------------------------------------------------------
@@ -56,9 +105,9 @@ class Atores:
     """Clientes HTTP e tokens de cada participante, criados só quando o passo precisa."""
 
     def __init__(self) -> None:
-        self.publico = httpx.Client(base_url=e2e.GATEWAY, verify=e2e.tls(), **e2e.SEM_PROXY)
-        self.tasy = httpx.Client(base_url=e2e.GATEWAY, verify=e2e.tls("hosp-a"), **e2e.SEM_PROXY)
-        self.sgu = httpx.Client(base_url=e2e.GATEWAY, verify=e2e.tls("sgu"), **e2e.SEM_PROXY)
+        self.publico = httpx.Client(base_url=e2e.GATEWAY, **{**e2e.SEM_PROXY, "verify": e2e.tls()})
+        self.tasy = httpx.Client(base_url=e2e.GATEWAY, **{**e2e.SEM_PROXY, "verify": e2e.tls("hosp-a")})
+        self.sgu = httpx.Client(base_url=e2e.GATEWAY, **{**e2e.SEM_PROXY, "verify": e2e.tls("sgu")})
         self._tokens: dict[str, dict[str, str]] = {}
 
     def _token(self, nome: str, obter: Any) -> dict[str, str]:
@@ -85,7 +134,7 @@ class Atores:
     @property
     def h_faturista(self) -> dict[str, str]:
         # O faturista entra como no navegador (PKCE), sem certificado: é pessoa, não sistema.
-        return self._token("faturista", lambda: e2e.token_pkce("faturista1"))
+        return self._token("faturista", lambda: e2e.token_pkce("faturista1", redirect_uri=REDIRECT_WEB))
 
 
 def titulo(texto: str) -> None:
@@ -230,6 +279,8 @@ def preparar(a: Atores) -> None:
         r = a.sgu.put("/api/v1/operadora/authorizations", json=autorizacao, headers=a.h_sgu)
         ok(f"Guia {guias[nome]} autorizada ({nome.lower()})", r, 200)
 
+    historico(a, rodada)
+
     titulo(f"Tasy do hospital, formato nativo {TASY_VERSION} (mTLS)")
     ids: dict[str, str] = {}
     for nome in CARDIO_CASES:
@@ -266,8 +317,77 @@ def preparar(a: Atores) -> None:
     )
 
 
+def _normal(nome: str, item: dict[str, Any]) -> bool:
+    """Fora o item injetado de cada caso: é a conta como as outras do mesmo procedimento."""
+    return not (
+        (nome == "STENT" and item["code"] == "98000901")  # abciximabe (custo)
+        or (nome == "VALVULA" and item["code"] == "98000102")  # pantoprazol (redundância)
+        or (nome == "REVASCULARIZACAO" and item["code"] == "98000301" and item.get("sector") == UTI)
+    )
+
+
+def historico(a: Atores, rodada: str) -> None:
+    """Contas normais de cada procedimento, finalizadas, para os detectores terem com que comparar."""
+    titulo(f"Histórico: {HISTORICO} contas finalizadas por procedimento (Tasy e auditor)")
+    ids: dict[str, str] = {}
+    for n, nome in enumerate(CARDIO_CASES, 1):
+        for k in range(1, HISTORICO + 1):
+            guia = f"G-HIST-{rodada}-{n}{k}"
+            autorizacao = {**cardio_authorization(nome), "guide_number": guia}
+            r = a.sgu.put("/api/v1/operadora/authorizations", json=autorizacao, headers=a.h_sgu)
+            r.raise_for_status()
+            canonica = cardio_payload(nome, f"DEMO-HIST-{rodada}-{nome}-{k}")
+            itens = [i for i in canonica["items"] if _normal(nome, i)]
+            canonica.update(
+                guide_number=guia,
+                patient_ref=f"PRONT-HIST-{rodada}-{n}{k}",
+                items=itens,
+                declared_total=declared_total(itens),
+            )
+            r = a.tasy.post(
+                f"/api/v1/adapters/tasy/{TASY_VERSION}/accounts",
+                json=conta_tasy_2021(canonica),
+                headers=a.h_tasy,
+            )
+            r.raise_for_status()
+            ids[canonica["external_id"]] = r.json()["account_id"]
+
+    def estado(cid: str) -> str:
+        return str(a.tasy.get(f"/api/v1/provider/accounts/{cid}", headers=a.h_tasy).json()["status"])
+
+    e2e.espera(
+        f"{len(ids)} contas de histórico pré-auditadas",
+        lambda: all(estado(c) != "RECEIVED" for c in ids.values()),
+        180,
+        1.0,
+    )
+    # O auditor revisa e conclui (sem glosa): a conta fica FINALIZED e entra no histórico.
+    for cid in ids.values():
+        if estado(cid) != "PENDING_REVIEW":
+            continue
+        a.publico.post(f"/api/v1/audit/accounts/{cid}/claim", headers=a.h_auditor).raise_for_status()
+        detalhe = a.publico.get(f"/api/v1/audit/accounts/{cid}", headers=a.h_auditor).json()
+        for f in detalhe["findings"]:
+            if f["status"] == "OPEN":
+                a.publico.post(
+                    f"/api/v1/audit/findings/{f['id']}/decision",
+                    json={"decision": "DISMISS", "note": NOTE},
+                    headers=a.h_auditor,
+                ).raise_for_status()
+        a.publico.post(f"/api/v1/audit/accounts/{cid}/complete-review", headers=a.h_auditor)
+    for nome in CARDIO_CASES:
+        finais = [estado(c) for e, c in ids.items() if e.split("-")[3] == nome]
+        e2e.verifica(
+            f"{nome}: {finais.count('FINALIZED')}/{HISTORICO} contas de histórico finalizadas",
+            finais.count("FINALIZED") == HISTORICO,
+            str(finais),
+        )
+
+
 def web_url(a: Atores) -> str:
     """O frontend pelo gateway, se já estiver servido lá; senão o servidor do Vite."""
+    if _HOST:
+        return e2e.GATEWAY
     try:
         r = a.publico.get("/")
         if r.status_code == 200 and "text/html" in r.headers.get("content-type", ""):

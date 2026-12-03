@@ -15,6 +15,12 @@ describe('resolveConfig', () => {
     )
   })
 
+  it('build local, servido pelo gateway de dev, usa o Keycloak local', () => {
+    expect(
+      resolveConfig({ DEV: false, MODE: 'local' }, 'https://localhost:8443').oidcAuthority,
+    ).toBe('http://localhost:8080/realms/hospaudit')
+  })
+
   it('aceita issuer e client explícitos', () => {
     const cfg = resolveConfig(
       { DEV: false, VITE_OIDC_AUTHORITY: 'https://idp/realms/x', VITE_OIDC_CLIENT_ID: 'web' },
