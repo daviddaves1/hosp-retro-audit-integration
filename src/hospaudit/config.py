@@ -7,6 +7,7 @@ recusa subir se uma chave estiver ausente ou fraca.
 from __future__ import annotations
 
 import base64
+from decimal import Decimal
 from functools import lru_cache
 from typing import Literal
 
@@ -35,6 +36,8 @@ class Settings(BaseSettings):
     oidc_jwks_cache_seconds: int = 300
     oidc_allowed_algorithms: list[str] = ["RS256", "ES256"]
     hospital_claim: str = "hospital_code"
+    # Client público da interface web: tokens com este ``azp`` são de pessoas, nunca de sistemas.
+    oidc_web_client_id: str = "hospaudit-web"
 
     # --- mTLS na borda --------------------------------------------------------------------------
     # Quando ativo, chamadas de sistemas (hospital/operadora) precisam chegar pelo gateway com
@@ -55,6 +58,16 @@ class Settings(BaseSettings):
     max_items_per_account: int = 2000
     anomaly_min_samples: int = 5
     anomaly_factor: float = 1.5
+    # IA de custo-efetividade (S2-IA-03): item com preço >= razão × alternativa equivalente e
+    # economia potencial >= mínimo
+    ai_cost_ratio: float = Field(default=2.0, gt=1)
+    ai_cost_min_saving: Decimal = Field(default=Decimal("300"), ge=0)
+    # IA de fase da cirurgia (S2-IA-04): item raro na fase (fatia do histórico) e custo da fase acima
+    # de mediana + k × MAD e de fator × mediana; histórico limitado às contas mais recentes
+    ai_phase_rare_share: float = Field(default=0.1, gt=0, lt=1)
+    ai_phase_cost_mad_k: float = Field(default=3.5, gt=0)
+    ai_phase_cost_min_factor: float = Field(default=1.5, gt=1)
+    ai_phase_history_limit: int = Field(default=200, ge=1)
 
     # --- Fila / contingência ---------------------------------------------------------------------
     job_max_attempts: int = 8

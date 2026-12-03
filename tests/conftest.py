@@ -105,6 +105,8 @@ def database() -> Iterator[str]:
 
 
 TABLES = [
+    "drug_catalog",
+    "sector_phases",
     "xml_conferences",
     "alerts",
     "notifications",

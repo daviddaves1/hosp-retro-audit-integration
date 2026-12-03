@@ -1,7 +1,15 @@
-# Evolução da IA na Pré-Auditoria (Cenário Cardiovascular)
+# Evolução da IA na Pré-Auditoria (exemplo: cenário cardiovascular)
 
 **Projeto:** HospAudit — Integração Hospital × Auditoria Retrospectiva  
-**Branch de referência:** `feat/backend-pre-auditoria`
+**Branch de referência:** `feat/backend-ia-cardiovascular`
+
+> **O código é genérico; o cardiovascular é só o exemplo dos dados.** Os detectores comparam cada
+> conta com o catálogo farmacológico e com o histórico do mesmo procedimento principal, sem nenhum
+> `if` por especialidade ou CID. O cenário cardiovascular entra apenas nos **dados** (catálogo em
+> `infra/seed/catalogo-farmacologico.json` e contas sintéticas em `tests/fixtures/contas_cardio.py`).
+> Outra área entra só com dados novos, sem mudar código. Por isso os nomes são genéricos:
+> `PhaseOutlierDetector` (`AI_PHASE_OUTLIER`) no lugar de `CardiovascularPhaseOutlierDetector`
+> (`AI_CARDIO_PHASE_OUTLIER`). O que foi implementado está na seção 6.
 
 ---
 
@@ -20,8 +28,8 @@ Alinhado ao **RNF11** e à natureza retrospectiva do fluxo:
   - **`CONFIRM`** → transforma a sugestão em Glosa (com eventual ajuste de valor);
   - **`DISMISS`** → descarta com justificativa (evitando que o auditor tenha que reabrir a conta ou caçar itens manualmente linha por linha).
 
-> **Garantia no código (`src/hospaudit/rules_engine/api.py`):**  
-> Hoje as regras assistenciais do catálogo inicial já são `NON_FATAL`, mas a API ainda não impede que alguém cadastre uma regra `ASSISTENCIAL` com `severity=FATAL`. Basta adicionar uma validação simples em `RuleBody._check` recusando `glosa_type == ASSISTENCIAL` com `severity == FATAL` (sem alterar o `pre_audit.py`).
+> **Garantia no código (S1-BE-04, implementada):**  
+> `RuleBody._check` (`src/hospaudit/rules_engine/api.py`) e a carga do catálogo (`seed.py`) recusam regra `ASSISTENCIAL` com `severity=FATAL`, pela mesma checagem de `rules_engine/governance.py`. O `pre_audit.py` não mudou nesse ponto.
 
 Além disso, como evolução complementar (*analytics* / prevenção de retrabalho), a IA também pode aprender com o histórico de decisões humanas (`CONFIRM` vs. `DISMISS` e contestações revertidas) para calibrar alertas futuros e reduzir casos em que o auditor precisa voltar atrás.
 
@@ -71,7 +79,7 @@ O projeto já possui a porta de extensão pronta para isso:
      > *"Sugestão da IA: Item X (R\$ 5.000,00) possui alternativa equivalente Y (custo médio R\$ 650,00) utilizada em 88% das contas de `<procedimento>`. Diferença potencial: R\$ 4.350,00. Verificar justificativa clínica na evolução/prescrição."*
    - Sugestão de glosa parcial no `Hit`: valor da diferença (R\$ 4.350,00) ou flag para análise do auditor.
 
-### Frente 3 — Análise do Cenário Cardiovascular por Fases (Outliers e Discrepâncias)
+### Frente 3 — Análise por Fases da Cirurgia (Outliers e Discrepâncias; exemplo cardiovascular)
 **Problema:** em procedimentos cardiovasculares existem 3 fases bem definidas, e podem ocorrer outliers, discrepâncias de quantidade/custo ou itens que fogem muito do padrão esperado para cada fase:
 1. **Pré-operatório:** preparo para a cirurgia;
 2. **Intraoperatório:** durante a cirurgia (anestesia, anticoagulação/heparina, protamina, vasoativos, OPMEs/stents/válvulas, sala cirúrgica);
@@ -102,7 +110,7 @@ O projeto já possui a porta de extensão pronta para isso:
      1. `QuantityOutlierDetector` (`AI_QUANTITY_OUTLIER`)
      2. `TherapeuticRedundancyDetector` (`AI_THERAPEUTIC_REDUNDANCY`)
      3. `CostEffectivenessDetector` (`AI_COST_ALTERNATIVE`)
-     4. `CardiovascularPhaseOutlierDetector` (`AI_CARDIO_PHASE_OUTLIER`)
+     4. `PhaseOutlierDetector` (`AI_PHASE_OUTLIER`), genérico; o cardiovascular é o exemplo dos dados
 2. **Ciclo de aprendizado contínuo (Retroalimentação):**
    - Usar `findings.status` (`CONFIRMED` / `DISMISSED`) e o desfecho das contestações (`MAINTAIN` / `REVERSE`) para calcular a taxa de acerto por detector no módulo `analytics/` e calibrar limiares.
    - Adicionar detector preventivo de "risco de reversão" antes do `complete-review` para itens com histórico alto de contestação revertida.
@@ -118,5 +126,46 @@ O projeto já possui a porta de extensão pronta para isso:
 
 - **Etapa 1 — Dados sintéticos e cenário cardiovascular (LGPD):** criar em `tests/fixtures/` contas sintéticas cardiovasculares (ex.: revascularização do miocárdio / implante de stent / troca valvar, CIDs `I20–I25`, `I35`) com itens em Pré, Intra e Pós-operatório e casos injetados (redundância, item de R\$ 5.000,00 vs. equivalente de R\$ 650,00, anestésico no pós-op, outlier de quantidade/custo).
 - **Etapa 2 — Catálogo e Frentes 1 e 2:** implementar catálogo de classes terapêuticas e equivalências em `infra/seed/`, implementar `TherapeuticRedundancyDetector` e `CostEffectivenessDetector`, e cobrir com testes em `tests/unit/` e `tests/integration/`.
-- **Etapa 3 — Segmentação por fase + Detector Cardiovascular (Frente 3):** implementar `infer_clinical_phase` e estatística/modelo local por fase com explicabilidade.
+- **Etapa 3 — Segmentação por fase + detector por fase (Frente 3):** implementar `infer_clinical_phase` e estatística/modelo local por fase com explicabilidade.
 - **Etapa 4 — Avaliação no TCC / Pesquisa (PICO e Analytics):** medir no módulo `analytics/` a taxa de aceitação das sugestões da IA (`CONFIRMED / total`), redução do tempo de análise, redução de reversões pós-revisão e economia potencial identificada antes do XML TISS.
+
+---
+
+## 6. O Que Foi Implementado (S2-IA-01 a S2-IA-05)
+
+Tudo roda localmente, sem modelo nem serviço externo. Cada sugestão traz a mensagem legível e a
+evidência numérica (RNF11), entra como ocorrência `OPEN`, `NON_FATAL`, `ASSISTENCIAL` e com origem
+`AI`, e só vira glosa com a decisão do auditor.
+
+| Detector (código da ocorrência) | O que aponta | Base | Limites (`HOSPAUDIT_*`) |
+| --- | --- | --- | --- |
+| `QuantityOutlierDetector` (`AI_QUANTITY_OUTLIER`) | Quantidade acima do usual para o procedimento | Histórico | `ANOMALY_MIN_SAMPLES` (5), `ANOMALY_FACTOR` (1,5) |
+| `TherapeuticRedundancyDetector` (`AI_THERAPEUTIC_REDUNDANCY`) | Princípios ativos diferentes da mesma classe no mesmo dia e fase; mantém o de menor custo | Catálogo | Classes `combination_allowed` ficam de fora |
+| `CostEffectivenessDetector` (`AI_COST_ALTERNATIVE`) | Item com equivalente do mesmo grupo bem mais barato; sugere a diferença | Catálogo (histórico só como evidência) | `AI_COST_RATIO` (2), `AI_COST_MIN_SAVING` (R$ 300) |
+| `PhaseOutlierDetector` (`AI_PHASE_OUTLIER`) | Item fora das fases esperadas pelo catálogo | Catálogo | — |
+| | Item raro na fase, pelo histórico do procedimento | Histórico | `AI_PHASE_RARE_SHARE` (10%), amostra mínima |
+| | Custo da fase acima de mediana + k × MAD e de fator × mediana; sugere o excedente | Histórico | `AI_PHASE_COST_MAD_K` (3,5), `AI_PHASE_COST_MIN_FACTOR` (1,5), `AI_PHASE_HISTORY_LIMIT` (200) |
+
+O `CompositeAnomalyDetector` roda os quatro e é o padrão de `run_pre_audit`. Contas limpas continuam
+indo para `FINALIZED`, e regras administrativas fatais continuam com `AUTO_FATAL`.
+
+**Dados (só o exemplo cardiovascular, por enquanto):**
+- catálogo farmacológico e mapa setor → tipo de setor nas tabelas `drug_catalog` e `sector_phases`,
+  carregados pelo seed a partir de `infra/seed/catalogo-farmacologico.json` (códigos e preços fictícios,
+  a validar com a auditoria da operadora);
+- fase da cirurgia inferida por `infer_clinical_phase`: setor cirúrgico → intraoperatório; setor de
+  internação/UTI → pré ou pós pela data em relação ao procedimento principal, e pela hora quando vier;
+  sem dado suficiente a fase fica desconhecida;
+- contas sintéticas em `tests/fixtures/contas_cardio.py` (stent, troca valvar e revascularização), cada
+  uma com um caso injetado: R$ 5.000 contra R$ 650, redundância de IBP no pós-operatório e protamina
+  cobrada na UTI.
+
+**Diferenças em relação à proposta:**
+- Sem `scikit-learn`: estatística robusta (mediana, MAD, percentis e frequência por fase) é
+  explicável fator a fator e dispensa dependência e treino.
+- A comparação usa o mesmo `main_procedure_code`; o `cid_code` ainda não entra no recorte do histórico.
+- A equivalência terapêutica vem do catálogo (dado curado), não é inferida do histórico.
+
+**Ainda não implementado:** a retroalimentação pelas decisões (taxa de acerto por detector e
+calibração dos limites), o detector de risco de reversão, a análise de permanência em UTI × enfermaria
+e as métricas da Etapa 4 no módulo `analytics/`.

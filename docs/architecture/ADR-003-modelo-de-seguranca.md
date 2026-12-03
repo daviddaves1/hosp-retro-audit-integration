@@ -16,6 +16,8 @@ sensíveis de saúde (LGPD, art. 5º, II, e art. 11).
 | --- | --- | --- |
 | Terceiro com acesso aos bancos do hospital/operadora | Modelo **push**: Tasy e SGU enviam dados para a API; a plataforma nunca consulta ninguém | toda a API |
 | Sistema se passando por outro | OAuth2 client credentials por hospital + **mTLS** no gateway; o CN do certificado precisa bater com o `hospital_code` do token | `security/auth.py`, `infra/nginx/nginx.conf` |
+| Pessoa usando rota de integração (ou sistema sem mTLS no portal) | O `azp` assinado separa pessoa de sistema. Token do client web `hospaudit-web` (PKCE) é sempre 403 em `/accounts`, `/adapters` e `/operadora`, mesmo com certificado. No portal `/provider`, o faturista entra sem certificado; o sistema do hospital continua obrigado a mTLS + CN, cobrado pela API. O gateway exige certificado já na borda só nas rotas de integração | `security/auth.py` (`require_system_roles`, `_check_client_cert_binding`), `infra/nginx/nginx.conf` |
+| Faturista trocando o próprio prestador | `hospital_code` é atributo do usuário que só o administrador vê e edita (user profile declarativo do Keycloak); o token leva o valor por mapper do client web | `infra/keycloak/realm-hospaudit.json` |
 | Token forjado ou reaproveitado | Só RS256/ES256, emissor, audiência e expiração obrigatórios; `none`/HS256 recusados | `security/auth.py` |
 | Hospital vendo conta de outro | Toda consulta do prestador filtra pelo hospital do token; recurso alheio responde 404 | `audit/service.py::own_account` |
 | Auditor agindo fora da sua fila | Detalhe e decisões exigem a conta atribuída a ele (`/claim`) | `audit/service.py` |
@@ -38,6 +40,10 @@ sensíveis de saúde (LGPD, art. 5º, II, e art. 11).
 - Certificados revogados: o gateway está pronto para `ssl_crl`, mas a CRL da CA da operadora precisa
   ser publicada e configurada em produção.
 
+- Desde o S1-BE-02 (dez/2026), o faturista humano usa `/provider` pelo navegador, sem certificado.
+  O gateway de produção (`infra/deploy/nginx.prod.conf`) e o realm de produção ainda não receberam
+  essa mudança: lá `/provider` continua exigindo certificado, o que é mais restritivo e não quebra
+  nada.
 - O vínculo mTLS depende de a API só ser alcançável pelo gateway (a porta da API não é publicada no
   compose). Em produção, isso deve ser garantido também por regra de rede.
 - A validação do webhook resolve o DNS antes de enviar; um ataque de *DNS rebinding* entre a
