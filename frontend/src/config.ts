@@ -18,9 +18,9 @@ export function resolveConfig(
   },
   origin: string,
 ): AppConfig {
-  // modo "local": build servido pelo gateway de dev (https://localhost:8443), com o Keycloak local
+  // modo "gateway-dev" (npm run build:local): build servido pelo gateway de dev (https://localhost:8443), com o Keycloak local
   const fallbackAuthority =
-    env.DEV || env.MODE === 'local'
+    env.DEV || env.MODE === 'gateway-dev'
       ? 'http://localhost:8080/realms/hospaudit'
       : `${origin}/realms/hospaudit`
   return {

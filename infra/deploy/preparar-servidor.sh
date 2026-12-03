@@ -3,6 +3,7 @@
 #
 #   bash infra/deploy/preparar-servidor.sh ubuntu@3.85.10.20 ~/.ssh/hospaudit-deploy.pem
 #
+# Antes: o build da interface (cd frontend && npm ci && npm run build), que vai no pacote.
 # Envia a configuração para /opt/hospaudit, instala o Docker, gera segredos e certificados no
 # próprio servidor e, no fim, mostra os valores dos secrets que o GitHub precisa.
 set -euo pipefail
@@ -13,6 +14,11 @@ host="${destino#*@}"
 usuario="${destino%@*}"
 if [[ ! "$host" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ || ! "$usuario" =~ ^[a-z_][a-z0-9_-]*$ ]]; then
   echo "destino inválido: $destino" >&2
+  exit 1
+fi
+
+if [[ ! -f "$(dirname "$0")/../../frontend/dist/index.html" ]]; then
+  echo "Falta o build da interface web: rode antes 'cd frontend && npm ci && npm run build'." >&2
   exit 1
 fi
 
