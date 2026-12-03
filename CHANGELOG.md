@@ -7,6 +7,23 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Unreleased]
 
+### Added
+- IA da pré-auditoria genérica (S2-IA), 100% local e sempre validada pelo auditor:
+  `TherapeuticRedundancyDetector` (`AI_THERAPEUTIC_REDUNDANCY`), `CostEffectivenessDetector`
+  (`AI_COST_ALTERNATIVE`) e `PhaseOutlierDetector` (`AI_PHASE_OUTLIER`), reunidos com o detector de
+  quantidade no `CompositeAnomalyDetector`, que passa a ser o padrão da pré-auditoria.
+- Fase da cirurgia nos itens (`performed_at` e `clinical_phase`, migração `0004` só de expansão), inferida
+  pelo setor e pela data quando não vem na conta; catálogo farmacológico e mapa de setores carregados
+  pelo seed (exemplo cardiovascular, com códigos e preços fictícios).
+- Client OIDC público `hospaudit-web` (PKCE S256) no realm de desenvolvimento e login do faturista do
+  hospital pela web; `GET /api/v1/admin/hospitals`, `GET /api/v1/admin/contracts` e código e descrição
+  do item nas glosas do portal do prestador.
+
+### Changed
+- mTLS obrigatório só nas rotas de máquina (`/accounts`, `/adapters`, `/operadora`) no gateway de
+  desenvolvimento; o portal do prestador aceita o faturista com token da web.
+- Regra `ASSISTENCIAL` não pode ser `FATAL` (API de regras e carga do catálogo).
+
 ## [2.1.0] - 2026-12-02
 
 Aplicação em produção na AWS (EC2), implantada pelo CD com aprovação manual.

@@ -12,6 +12,7 @@ sugestão traz a evidência numérica e o motivo legível, e nunca vira glosa se
 - ``PhaseOutlierDetector`` (``AI_PHASE_OUTLIER``): item fora da fase da cirurgia esperada pelo catálogo
   (dispensa histórico), item raro naquela fase no histórico do procedimento e custo da fase acima do
   usual (mediana + k × MAD), os dois últimos só com amostra mínima.
+- ``CompositeAnomalyDetector``: junta os detectores acima; é o padrão da pré-auditoria.
 
 Tudo é genérico: as classes, equivalências e fases vêm do catálogo (dado). Nenhum ``if`` por
 especialidade ou CID; outra área entra só com dados novos.
@@ -602,3 +603,29 @@ class PhaseOutlierDetector:
             mad_k=self.mad_k,
             min_factor=self.min_factor,
         )
+
+
+# --- Composição ---------------------------------------------------------------------------------
+@dataclass
+class CompositeAnomalyDetector:
+    """Roda os detectores em ordem e junta as sugestões; cada uma mantém o próprio código.
+
+    Um item pode receber sugestões de detectores diferentes (motivos distintos): o auditor decide
+    cada uma, e a glosa confirmada nunca passa do valor ainda disponível do item.
+    """
+
+    detectors: Sequence[AnomalyDetector]
+
+    @classmethod
+    def from_settings(cls) -> CompositeAnomalyDetector:
+        return cls(
+            [
+                QuantityOutlierDetector.from_settings(),
+                TherapeuticRedundancyDetector(),
+                CostEffectivenessDetector.from_settings(),
+                PhaseOutlierDetector.from_settings(),
+            ]
+        )
+
+    def suggest(self, session: Session, ctx: EvaluationContext) -> list[Hit]:
+        return [hit for detector in self.detectors for hit in detector.suggest(session, ctx)]

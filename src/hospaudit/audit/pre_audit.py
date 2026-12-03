@@ -23,7 +23,7 @@ from hospaudit.domain.enums import (
     Severity,
 )
 from hospaudit.domain.models import Account, Authorization, BeneficiaryCard, Contract, Finding
-from hospaudit.rules_engine.anomaly import AI_RULE_CODE, AnomalyDetector, QuantityOutlierDetector
+from hospaudit.rules_engine.anomaly import AI_RULE_CODE, AnomalyDetector, CompositeAnomalyDetector
 from hospaudit.rules_engine.clinical_phase import assign_clinical_phases
 from hospaudit.rules_engine.engine import RuleHit, applicable_rules, evaluate
 from hospaudit.rules_engine.kinds import EvaluationContext, Hit
@@ -69,7 +69,7 @@ def run_pre_audit(session: Session, account_id: uuid.UUID, detector: AnomalyDete
     ctx = EvaluationContext(account=account, items=items, authorization=auth)
     rules = applicable_rules(session, contract, local_date(account.closed_at))
     rule_hits = evaluate(ctx, rules)
-    ai_hits = (detector or QuantityOutlierDetector.from_settings()).suggest(session, ctx)
+    ai_hits = (detector or CompositeAnomalyDetector.from_settings()).suggest(session, ctx)
 
     fatal, open_from_rules = _record_rule_findings(session, account, rule_hits)
     open_count = open_from_rules + _record_ai_findings(session, account, ai_hits)

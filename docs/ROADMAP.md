@@ -1,7 +1,7 @@
 # Roadmap e Planejamento de Sprints — HospAudit
 
 **Organização:** `hosp-audit-org` (`hosp-audit-org/hosp-retro-audit-integration`)  
-**Objetivo:** Concluir os ajustes de integração do backend, evoluir a IA para o cenário cardiovascular e entregar o Frontend web integrado ponta a ponta.
+**Objetivo:** Concluir os ajustes de integração do backend, evoluir a IA da pré-auditoria (genérica, com o cenário cardiovascular como exemplo nos dados) e entregar o Frontend web integrado ponta a ponta.
 
 > **Boa prática:** cada item `[ ]` abaixo foi estruturado para virar uma **GitHub Issue** e ser acompanhado no **GitHub Projects (Kanban)** da organização `hosp-audit-org`, com Pull Requests direcionados para `develop` (e releases para `main`).
 
@@ -44,16 +44,19 @@
 
 ---
 
-## Sprint 2 — IA Cardiovascular (3 Frentes) + Telas de Gestor e Prestador
-**Meta da Sprint:** Implementar os 3 detectores de IA pedidos para o cenário cardiovascular e concluir todas as telas de Gestor e Portal do Prestador.
+## Sprint 2 — IA da Pré-Auditoria (3 Frentes, exemplo cardiovascular) + Telas de Gestor e Prestador
+**Meta da Sprint:** Implementar os 3 detectores de IA pedidos, de forma genérica e com o cenário cardiovascular como exemplo nos dados, e concluir todas as telas de Gestor e Portal do Prestador.
 
 ### Frente Backend / IA (`feat/backend-ia-cardiovascular`)
-*(Especificação detalhada em [proposta-ia-auditoria-cardiovascular.md](requirements/proposta-ia-auditoria-cardiovascular.md))*
-- [ ] **S2-IA-01 | Modelo de fase cirúrgica e catálogo farmacológico:** migração Alembic `0004` (`performed_at`, `clinical_phase` em `account_items`), `infer_clinical_phase` (`PRE_OP`, `INTRA_OP`, `POST_OP`) e seed `infra/seed/catalogo-farmacologico.json`.
-- [ ] **S2-IA-02 | `TherapeuticRedundancyDetector` (`AI_THERAPEUTIC_REDUNDANCY`):** alertar múltiplos medicamentos da mesma classe terapêutica quando bastava 1.
-- [ ] **S2-IA-03 | `CostEffectivenessDetector` (`AI_COST_ALTERNATIVE`):** alertar medicamento de alto custo (ex.: R\$ 5.000,00) quando houver equivalente padrão (ex.: R\$ 650,00), com cálculo da diferença potencial.
-- [ ] **S2-IA-04 | `CardiovascularPhaseOutlierDetector` (`AI_CARDIO_PHASE_OUTLIER`):** detecção local de outliers/discrepâncias por fase cirúrgica (pré/intra/pós-op) e itens fora de fase (100% local, LGPD + RNF11).
-- [ ] **S2-IA-05 | `CompositeAnomalyDetector` + Fixtures cardiovasculares:** plugar em `run_pre_audit`, criar contas sintéticas cardiovasculares em `tests/fixtures/contas_cardio.py` e cobrir com testes unitários e de integração.
+*(Especificação detalhada em [proposta-ia-auditoria-cardiovascular.md](requirements/proposta-ia-auditoria-cardiovascular.md); o que foi implementado está na seção 6 dela.)*
+
+> O código não tem nada específico de cardiologia: o exemplo cardiovascular está só nos dados (catálogo e contas sintéticas). Os nomes `Cardiovascular...` e `AI_CARDIO_...` foram trocados pelos genéricos abaixo.
+
+- [x] **S2-IA-01 | Modelo de fase cirúrgica e catálogo farmacológico:** migração Alembic `0004` (`performed_at`, `clinical_phase` em `account_items`), `infer_clinical_phase` (`PRE_OP`, `INTRA_OP`, `POST_OP`) e seed `infra/seed/catalogo-farmacologico.json`.
+- [x] **S2-IA-02 | `TherapeuticRedundancyDetector` (`AI_THERAPEUTIC_REDUNDANCY`):** alertar múltiplos medicamentos da mesma classe terapêutica quando bastava 1.
+- [x] **S2-IA-03 | `CostEffectivenessDetector` (`AI_COST_ALTERNATIVE`):** alertar medicamento de alto custo (ex.: R\$ 5.000,00) quando houver equivalente padrão (ex.: R\$ 650,00), com cálculo da diferença potencial.
+- [x] **S2-IA-04 | `PhaseOutlierDetector` (`AI_PHASE_OUTLIER`):** detecção local de outliers/discrepâncias por fase cirúrgica (pré/intra/pós-op) e itens fora de fase (100% local, LGPD + RNF11).
+- [x] **S2-IA-05 | `CompositeAnomalyDetector` + Fixtures cardiovasculares (exemplo):** plugar em `run_pre_audit`, criar contas sintéticas cardiovasculares em `tests/fixtures/contas_cardio.py` e cobrir com testes unitários e de integração.
 
 ### Frente Frontend (`feat/frontend-web`)
 - [ ] **S2-FE-01 | Contestações no Auditor + Destaques de IA:** exibir alertas da IA com evidência numérica/fase cirúrgica e fluxo de resposta a contestações (`MAINTAIN`/`REVERSE`).
@@ -68,7 +71,7 @@
   - Resultado consolidado (`/provider/accounts/{id}/result`) com exportação JSON/CSV para geração do XML TISS.
 
 **Critério de Aceitação (DoD) da Sprint 2:**
-- Conta cardiovascular sintética dispara os 3 novos alertas explicáveis da IA sem quebrar testes existentes;
+- Contas sintéticas do exemplo cardiovascular disparam os 3 novos alertas explicáveis da IA sem quebrar testes existentes;
 - Fluxo completo Auditor ↔ Faturista ↔ Gestor operando 100% pela interface web.
 
 ---
