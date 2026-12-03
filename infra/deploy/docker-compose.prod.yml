@@ -148,7 +148,7 @@ services:
     networks: [backend]
 
   grafana:
-    image: grafana/grafana:12.4.12
+    image: grafana/grafana:13.3.2
     profiles: [observabilidade]
     env_file: [.env.grafana]
     environment:
