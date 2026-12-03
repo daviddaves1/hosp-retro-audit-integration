@@ -159,6 +159,10 @@ describe('indicadores', () => {
     // taxa no número principal e na coluna da comparação
     expect(await screen.findAllByText('4,5%')).toHaveLength(2)
     expect(screen.getByText('75% confirmadas pelo auditor')).toBeInTheDocument()
+    // tempos médios exatos, em dias, horas e minutos
+    expect(screen.getByText('6 dias e 12 h')).toBeInTheDocument()
+    expect(screen.getByText('2 h e 24 min')).toBeInTheDocument()
+    expect(screen.getByText('1 dia')).toBeInTheDocument()
     expect(screen.getByText(/-1,5 p\.p\. · melhor/)).toBeInTheDocument()
     expect(screen.getByRole('list', { name: 'Regras que mais glosam' })).toHaveTextContent(
       'TAXA_SALA_MULTIPLA',

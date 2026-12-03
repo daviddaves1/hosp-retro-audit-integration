@@ -1,9 +1,21 @@
-import { daysUntil, formatDate, formatDateTime, formatMoney } from './format'
+import { daysUntil, formatDate, formatDateTime, formatDuration, formatMoney } from './format'
 import { formatBytes, moneyToInput, parseMoneyInput } from './money'
 
 const nbsp = (s: string) => s.replace(/\u00a0/g, ' ')
 
 describe('formatação', () => {
+  it('duração exata em dias, horas e minutos (sem "23,06 dias")', () => {
+    expect(formatDuration(23 + 1 / 24 + 26 / 1440)).toBe('23 dias, 1 h e 26 min')
+    expect(formatDuration(23.06)).toBe('23 dias, 1 h e 26 min')
+    expect(formatDuration(1)).toBe('1 dia')
+    expect(formatDuration(30.5)).toBe('30 dias e 12 h')
+    expect(formatDuration(0.25)).toBe('6 h')
+    expect(formatDuration(3 / 1440)).toBe('3 min')
+    expect(formatDuration(0.000002)).toBe('menos de 1 min')
+    expect(formatDuration(0)).toBe('0 min')
+    expect(formatDuration(null)).toBe('—')
+  })
+
   it('valor da API em reais', () => {
     expect(nbsp(formatMoney('4350.00'))).toBe('R$ 4.350,00')
     expect(formatMoney(null)).toBe('—')

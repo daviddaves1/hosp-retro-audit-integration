@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ACCOUNT_STATUS, FINDING_STATUS, GLOSA_TYPE } from '@/domain/labels'
-import { formatMoney, formatNumber } from '@/lib/format'
+import { formatDuration, formatMoney, formatNumber } from '@/lib/format'
 
 import { useComparison, useSummary } from './api'
 import { BaselineDialog } from './BaselineDialog'
@@ -41,7 +41,7 @@ function label<T extends string>(map: Record<T, string>, key: string): string {
 }
 
 function days(value: number | null): string {
-  return value === null ? '—' : `${formatNumber(value)} ${value === 1 ? 'dia' : 'dias'}`
+  return formatDuration(value)
 }
 
 function StatTile({ title, value, note }: { title: string; value: string; note?: string }) {
@@ -59,8 +59,11 @@ function StatTile({ title, value, note }: { title: string; value: string; note?:
 /** Nas três métricas da comparação, menor é melhor (glosa e tempos). */
 function Delta({ row }: { row: ComparisonRow }) {
   if (row.delta === null) return <span className="text-muted-foreground">—</span>
-  const unit = row.metric === 'glosa_rate_pct' ? ' p.p.' : ' dias'
-  const text = `${row.delta > 0 ? '+' : ''}${formatNumber(row.delta)}${unit}`
+  const sign = row.delta > 0 ? '+' : row.delta < 0 ? '-' : ''
+  const text =
+    row.metric === 'glosa_rate_pct'
+      ? `${row.delta > 0 ? '+' : ''}${formatNumber(row.delta)} p.p.`
+      : `${sign}${formatDuration(Math.abs(row.delta))}`
   if (row.delta === 0) {
     return (
       <Badge variant="outline">
