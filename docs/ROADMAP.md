@@ -68,7 +68,7 @@
 - [x] **S2-FE-03 | Portal do Prestador / Faturista:**
   - Lista de contas (`/provider/accounts`) e notificações (`/provider/notifications` + `ack`);
   - Detalhe da conta, upload de documento de suporte, botão **Aceitar** (`/glosas/{id}/accept`) e modal **Contestar** (`multipart/form-data`, até 5 arquivos);
-    - *Entregue:* os documentos de suporte entram como anexos da contestação. O upload avulso (`POST /accounts/{id}/documents`) é rota de máquina com mTLS e não é aberto ao navegador; levá-lo ao portal exige uma rota nova em `/provider` (decisão de segurança, ADR-003).
+    - *Entregue:* os documentos de suporte entram como anexos da contestação. O upload avulso (`POST /accounts/{id}/documents`) é rota de máquina com mTLS e não é aberto ao navegador; levá-lo ao portal exigiria uma rota nova em `/provider` (mudança de segurança, ADR-003). Decisão de 03/12/2026: os anexos da contestação bastam por ora.
   - Resultado consolidado (`/provider/accounts/{id}/result`) com exportação JSON/CSV para geração do XML TISS.
 
 **Critério de Aceitação (DoD) da Sprint 2:**
