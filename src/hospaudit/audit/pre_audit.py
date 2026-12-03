@@ -165,7 +165,7 @@ def _record_ai_findings(session: Session, account: Account, ai_hits: list[Hit]) 
             Finding(
                 account=account,
                 item_id=hit.item.id if hit.item else None,
-                rule_code=AI_RULE_CODE,
+                rule_code=hit.code or AI_RULE_CODE,
                 source=FindingSource.AI,
                 severity=Severity.NON_FATAL,
                 glosa_type=GlosaType.ASSISTENCIAL,

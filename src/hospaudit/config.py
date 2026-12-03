@@ -7,6 +7,7 @@ recusa subir se uma chave estiver ausente ou fraca.
 from __future__ import annotations
 
 import base64
+from decimal import Decimal
 from functools import lru_cache
 from typing import Literal
 
@@ -57,6 +58,10 @@ class Settings(BaseSettings):
     max_items_per_account: int = 2000
     anomaly_min_samples: int = 5
     anomaly_factor: float = 1.5
+    # IA de custo-efetividade (S2-IA-03): item com preço >= razão × alternativa equivalente e
+    # economia potencial >= mínimo
+    ai_cost_ratio: float = Field(default=2.0, gt=1)
+    ai_cost_min_saving: Decimal = Field(default=Decimal("300"), ge=0)
 
     # --- Fila / contingência ---------------------------------------------------------------------
     job_max_attempts: int = 8
