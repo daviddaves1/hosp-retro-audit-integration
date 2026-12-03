@@ -14,7 +14,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
-import { FINDING_STATUS, GLOSA_TYPE, ITEM_CATEGORY } from '@/domain/labels'
+import { CLINICAL_PHASE, FINDING_STATUS, GLOSA_TYPE, ITEM_CATEGORY } from '@/domain/labels'
 import { formatDateTime, formatMoney } from '@/lib/format'
 
 import { DecisionDialog, type Decision } from './DecisionDialog'
@@ -25,6 +25,13 @@ function statusVariant(finding: Finding) {
   if (finding.status === 'OPEN') return 'default' as const
   if (finding.status === 'DISMISSED') return 'outline' as const
   return 'secondary' as const
+}
+
+function itemLine(item: AccountItem): string {
+  const parts = [`Item ${item.seq}`, ITEM_CATEGORY[item.category], item.code, item.description]
+  if (item.sector) parts.push(item.sector)
+  if (item.clinical_phase) parts.push(`fase ${CLINICAL_PHASE[item.clinical_phase].toLowerCase()}`)
+  return parts.join(' · ')
 }
 
 function FindingCard({
@@ -49,11 +56,7 @@ function FindingCard({
           )}
           <Badge variant="outline">{GLOSA_TYPE[finding.glosa_type]}</Badge>
         </CardTitle>
-        <CardDescription>
-          {item
-            ? `Item ${item.seq} · ${ITEM_CATEGORY[item.category]} · ${item.code} · ${item.description}`
-            : 'Conta inteira'}
-        </CardDescription>
+        <CardDescription>{item ? itemLine(item) : 'Conta inteira'}</CardDescription>
         <CardAction>
           <Badge variant={statusVariant(finding)}>{FINDING_STATUS[finding.status]}</Badge>
         </CardAction>
@@ -71,7 +74,8 @@ function FindingCard({
         </details>
         {finding.decided_by && (
           <p className="text-xs text-muted-foreground">
-            Decidida por {finding.decided_by} em {formatDateTime(finding.decided_at)}
+            Decidida por {finding.decided_by}
+            {finding.decided_at ? ` em ${formatDateTime(finding.decided_at)}` : ''}
             {finding.decision_note ? `: ${finding.decision_note}` : ''}
           </p>
         )}

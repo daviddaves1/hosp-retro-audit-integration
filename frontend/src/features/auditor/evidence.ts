@@ -3,6 +3,8 @@
  * detector monta; aqui não há código por regra: só rótulos para chaves conhecidas e a formatação
  * em reais dos campos de valor. Chave nova aparece com o nome técnico, nunca some.
  */
+import { CLINICAL_PHASE } from '@/domain/labels'
+
 export const EVIDENCE_LABELS: Record<string, string> = {
   // comuns
   seq: 'Seq.',
@@ -74,11 +76,7 @@ export const MONEY_KEYS = new Set([
   'amount',
 ])
 
-const PHASES: Record<string, string> = {
-  PRE_OP: 'Pré-operatória',
-  INTRA_OP: 'Intraoperatória',
-  POST_OP: 'Pós-operatória',
-}
+const PHASES: Record<string, string> = CLINICAL_PHASE
 
 const CHECKS: Record<string, string> = {
   EXPECTED_PHASE: 'Fora da fase esperada (catálogo)',

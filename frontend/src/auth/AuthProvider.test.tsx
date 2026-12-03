@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { User, type UserManager } from 'oidc-client-ts'
 
 import { useAuth } from './context'
@@ -41,6 +42,28 @@ describe('AuthProvider', () => {
       </AuthProvider>,
     )
     expect(await screen.findByText('anonymous')).toBeInTheDocument()
+  })
+
+  it('no callback troca o código por token uma vez só, mesmo no StrictMode', async () => {
+    window.history.pushState({}, '', '/auth/callback?code=abc&state=xyz')
+    const user = new User({
+      access_token: fakeJwt({ preferred_username: 'auditor1' }),
+      token_type: 'Bearer',
+      profile: { sub: 'u1', iss: 'http://idp', aud: 'hospaudit-web', exp: 0, iat: 0 },
+      expires_at: Math.floor(Date.now() / 1000) + 300,
+      userState: '/auditoria/fila',
+    })
+    const signinCallback = vi.fn(() => Promise.resolve(user))
+    render(
+      <StrictMode>
+        <AuthProvider manager={fakeManager({ signinCallback })}>
+          <Probe />
+        </AuthProvider>
+      </StrictMode>,
+    )
+    expect(await screen.findByText('auditor1')).toBeInTheDocument()
+    expect(signinCallback).toHaveBeenCalledOnce()
+    window.history.pushState({}, '', '/')
   })
 
   it('com usuário em memória lê o principal do access token', async () => {

@@ -60,6 +60,8 @@ export function account(overrides: Partial<AccountDetail> = {}): AccountDetail {
         professional_role: null,
         access_route: null,
         counts_in_total: true,
+        performed_at: null,
+        clinical_phase: 'INTRA_OP',
       },
     ],
     findings: [

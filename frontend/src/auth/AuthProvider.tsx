@@ -27,6 +27,21 @@ function returnToFrom(user: User | undefined): string | undefined {
     : undefined
 }
 
+/**
+ * O código de autorização só pode ser trocado por token uma vez. O efeito do React pode rodar
+ * duas vezes (StrictMode em dev, remontagem), então as execuções compartilham a mesma troca.
+ */
+const callbacks = new WeakMap<UserManager, Promise<User | undefined>>()
+
+export function signinCallbackOnce(manager: UserManager): Promise<User | undefined> {
+  let pending = callbacks.get(manager)
+  if (!pending) {
+    pending = manager.signinCallback()
+    callbacks.set(manager, pending)
+  }
+  return pending
+}
+
 export function AuthProvider({ manager, children }: { manager: UserManager; children: ReactNode }) {
   const [state, setState] = useState<AuthState>({ status: 'loading' })
 
@@ -57,7 +72,7 @@ export function AuthProvider({ manager, children }: { manager: UserManager; chil
     const init = async () => {
       if (window.location.pathname === CALLBACK_PATH) {
         try {
-          const user = await manager.signinCallback()
+          const user = await signinCallbackOnce(manager)
           update(stateFromUser(user ?? null, returnToFrom(user)))
         } catch {
           update({ status: 'anonymous', error: 'Não foi possível concluir o login.' })

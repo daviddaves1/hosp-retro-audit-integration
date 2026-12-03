@@ -4,6 +4,7 @@
  */
 import type {
   AccountStatus,
+  ClinicalPhase,
   FindingSource,
   FindingStatus,
   GlosaOrigin,
@@ -69,4 +70,18 @@ export const ITEM_CATEGORY: Record<ItemCategory, string> = {
   MATERIAL: 'Material',
   MEDICAMENTO: 'Medicamento',
   PROCEDIMENTO: 'Procedimento',
+}
+
+/** Fase da cirurgia do item (informada pelo hospital ou inferida pelo setor e pela data). */
+export const CLINICAL_PHASE: Record<ClinicalPhase, string> = {
+  PRE_OP: 'Pré-operatória',
+  INTRA_OP: 'Intraoperatória',
+  POST_OP: 'Pós-operatória',
+}
+
+/** Tipo de atendimento. Na conta vem como texto livre: valor desconhecido aparece como veio. */
+export const CARE_TYPE: Record<string, string> = {
+  INTERNACAO: 'Internação',
+  AMBULATORIAL: 'Ambulatorial',
+  URGENCIA: 'Urgência',
 }

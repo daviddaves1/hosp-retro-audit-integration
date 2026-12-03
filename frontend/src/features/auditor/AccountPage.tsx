@@ -25,7 +25,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardAction } from '@/componen
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ACCOUNT_STATUS } from '@/domain/labels'
+import { ACCOUNT_STATUS, CARE_TYPE } from '@/domain/labels'
 import { formatDateTime, formatMoney } from '@/lib/format'
 
 import { useAccount, useClaim, useCompleteReview, useRelease } from './api'
@@ -49,7 +49,7 @@ function Summary({ account }: { account: AccountDetail }) {
     ['CID', account.cid_code],
     [
       'Atendimento',
-      `${account.care_type}${account.accommodation ? ` · ${account.accommodation}` : ''}`,
+      `${CARE_TYPE[account.care_type] ?? account.care_type}${account.accommodation ? ` · ${account.accommodation}` : ''}`,
     ],
     [
       'Internação',
@@ -247,9 +247,11 @@ export function AccountPage() {
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <Summary account={account} />
-          {mine && (
+          {mine && (account.status === 'PENDING_REVIEW' || account.status === 'CONTESTED') && (
             <div className="flex flex-wrap items-center gap-2">
-              <CompleteReviewButton account={account} blocker={blocker} />
+              {account.status === 'PENDING_REVIEW' && (
+                <CompleteReviewButton account={account} blocker={blocker} />
+              )}
               <ReleaseButton accountId={account.id} />
               {blocker && <span className="text-sm text-muted-foreground">{blocker}</span>}
             </div>

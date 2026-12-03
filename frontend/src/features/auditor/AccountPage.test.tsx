@@ -34,7 +34,17 @@ describe('mesa da conta', () => {
     const fatal = screen.getByRole('region', { name: 'Regras fatais' })
     expect(within(fatal).getByText('GUIA_VENCIDA')).toBeInTheDocument()
     expect(within(fatal).queryByRole('button', { name: 'Confirmar' })).not.toBeInTheDocument()
+    expect(within(fatal).getByText('Decidida por sistema')).toBeInTheDocument()
     expect(screen.getByText('Com você')).toBeInTheDocument()
+    expect(within(ai).getByText(/Hemodinâmica · fase intraoperatória/)).toBeInTheDocument()
+  })
+
+  it('itens mostram o setor e a fase da cirurgia', async () => {
+    open({ body: account() })
+    await userEvent.click(await screen.findByRole('tab', { name: /Itens/ }))
+    const row = (await screen.findByText('Stent farmacológico')).closest('tr')
+    expect(row).toHaveTextContent('Hemodinâmica')
+    expect(row).toHaveTextContent('Intraoperatória')
   })
 
   it('não conclui a revisão com ocorrência aberta e explica o porquê', async () => {
@@ -110,6 +120,13 @@ describe('mesa da conta', () => {
     )
     expect(await screen.findByText('fila')).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/auditoria/fila')
+  })
+
+  it('conta já revisada: sem ações de revisão e atendimento por extenso', async () => {
+    open({ body: account({ status: 'AWAITING_PROVIDER', findings: [] }) })
+    expect(await screen.findByText('Internação · APARTAMENTO')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Concluir revisão' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Devolver à fila' })).not.toBeInTheDocument()
   })
 
   it('conta de outro auditor: sem botões de decisão', async () => {

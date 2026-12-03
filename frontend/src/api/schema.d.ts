@@ -573,10 +573,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Lista os prestadores cadastrados */
+        get: operations["list_hospitals_api_v1_admin_hospitals_get"];
         put?: never;
         /** Cadastra prestador; o segredo do webhook aparece só agora */
         post: operations["create_hospital_api_v1_admin_hospitals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/contracts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lista os contratos (enviados pela operadora) para as regras de escopo CONTRACT */
+        get: operations["list_contracts_api_v1_admin_contracts_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -846,6 +864,13 @@ export interface components {
              * @description Se o item entra no total geral. Padrão: honorários conveniados não entram (são pagos à parte).
              */
             counts_in_total?: boolean | null;
+            /**
+             * Performed At
+             * @description Data e hora de execução, se o sistema de origem tiver (mesmo dia de performed_on)
+             */
+            performed_at?: string | null;
+            /** @description Fase da cirurgia. Sem ela, a pré-auditoria infere pelo setor e pela data. */
+            clinical_phase?: components["schemas"]["ClinicalPhase"] | null;
         };
         /** AccountRejection */
         AccountRejection: {
@@ -925,6 +950,12 @@ export interface components {
             cards: components["schemas"]["CardIn"][];
         };
         /**
+         * ClinicalPhase
+         * @description Fase da cirurgia em que o item foi usado (pré, intra ou pós-operatório).
+         * @enum {string}
+         */
+        ClinicalPhase: "PRE_OP" | "INTRA_OP" | "POST_OP";
+        /**
          * ConsolidatedResult
          * @description Resultado final para o hospital gerar o XML TISS já ajustado (RF17).
          */
@@ -1003,6 +1034,24 @@ export interface components {
              * Payment Deadline Days
              * @default 30
              */
+            payment_deadline_days: number;
+        };
+        /**
+         * ContractOut
+         * @description Contrato para o seletor de regras de escopo CONTRACT.
+         */
+        ContractOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            precedence: components["schemas"]["RulePrecedence"];
+            /** Payment Deadline Days */
             payment_deadline_days: number;
         };
         /** DocumentOut */
@@ -1095,6 +1144,10 @@ export interface components {
             id: string;
             /** Item Id */
             item_id: string | null;
+            /** Item Code */
+            item_code: string | null;
+            /** Item Description */
+            item_description: string | null;
             origin: components["schemas"]["GlosaOrigin"];
             glosa_type: components["schemas"]["GlosaType"];
             /** Rule Code */
@@ -1137,6 +1190,32 @@ export interface components {
             name: string;
             /** Webhook Url */
             webhook_url?: string | null;
+        };
+        /**
+         * HospitalOut
+         * @description Prestador para a tela do gestor. O segredo do webhook nunca sai daqui (só no cadastro).
+         */
+        HospitalOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Active */
+            active: boolean;
+            /** Webhook Url */
+            webhook_url: string | null;
+            /** Has Webhook Secret */
+            has_webhook_secret: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** HospitalPatch */
         HospitalPatch: {
@@ -1190,6 +1269,9 @@ export interface components {
             access_route: string | null;
             /** Counts In Total */
             counts_in_total: boolean;
+            /** Performed At */
+            performed_at: string | null;
+            clinical_phase: components["schemas"]["ClinicalPhase"] | null;
         };
         /** ManualGlosaIn */
         ManualGlosaIn: {
@@ -2537,6 +2619,37 @@ export interface operations {
             };
         };
     };
+    list_hospitals_api_v1_admin_hospitals_get: {
+        parameters: {
+            query?: {
+                active?: boolean | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HospitalOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_hospital_api_v1_admin_hospitals_post: {
         parameters: {
             query?: never;
@@ -2568,6 +2681,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_contracts_api_v1_admin_contracts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractOut"][];
                 };
             };
         };

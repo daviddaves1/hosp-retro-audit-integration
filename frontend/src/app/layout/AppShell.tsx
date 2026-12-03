@@ -82,6 +82,8 @@ export function AppShell() {
   const { pathname } = useLocation()
   const items = navFor(principal)
   const current = items.find((i) => pathname.startsWith(i.path))
+  const title =
+    current?.label ?? (pathname.startsWith('/auditoria/contas/') ? 'Mesa da conta' : 'HospAudit')
 
   return (
     <SidebarProvider>
@@ -130,7 +132,7 @@ export function AppShell() {
         <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger aria-label="Mostrar ou esconder o menu" />
           <Separator orientation="vertical" className="data-[orientation=vertical]:h-4" />
-          <h1 className="truncate text-sm font-medium">{current?.label ?? 'HospAudit'}</h1>
+          <h1 className="truncate text-sm font-medium">{title}</h1>
           {principal.hospitalCode && (
             <Badge variant="secondary" className="ml-auto">
               {principal.hospitalCode}

@@ -10,6 +10,7 @@ export type GlosaType = Schemas['GlosaType']
 export type GlosaStatus = Schemas['GlosaStatus']
 export type GlosaOrigin = Schemas['GlosaOrigin']
 export type ItemCategory = Schemas['ItemCategory']
+export type ClinicalPhase = Schemas['ClinicalPhase']
 
 export type QueueEntry = Schemas['QueueEntry']
 export type AccountDetail = Schemas['AccountDetail']

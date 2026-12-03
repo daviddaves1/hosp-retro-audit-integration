@@ -8,8 +8,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { ITEM_CATEGORY } from '@/domain/labels'
-import { formatDate, formatMoney, formatNumber } from '@/lib/format'
+import { CLINICAL_PHASE, ITEM_CATEGORY } from '@/domain/labels'
+import { formatDate, formatDateTime, formatMoney, formatNumber } from '@/lib/format'
 
 export function ItemsTable({ account }: { account: AccountDetail }) {
   const openByItem = new Map<string, number>()
@@ -29,6 +29,7 @@ export function ItemsTable({ account }: { account: AccountDetail }) {
           <TableHead>Descrição</TableHead>
           <TableHead>Data</TableHead>
           <TableHead>Setor</TableHead>
+          <TableHead>Fase</TableHead>
           <TableHead className="text-right">Qtd.</TableHead>
           <TableHead className="text-right">Unitário</TableHead>
           <TableHead className="text-right">Total</TableHead>
@@ -51,8 +52,15 @@ export function ItemsTable({ account }: { account: AccountDetail }) {
                   <span className="text-xs text-muted-foreground">{item.professional_role}</span>
                 )}
               </TableCell>
-              <TableCell className="whitespace-nowrap">{formatDate(item.performed_on)}</TableCell>
+              <TableCell className="whitespace-nowrap">
+                {item.performed_at
+                  ? formatDateTime(item.performed_at)
+                  : formatDate(item.performed_on)}
+              </TableCell>
               <TableCell>{item.sector ?? '—'}</TableCell>
+              <TableCell>
+                {item.clinical_phase ? CLINICAL_PHASE[item.clinical_phase] : '—'}
+              </TableCell>
               <TableCell className="text-right tabular-nums">
                 {formatNumber(item.quantity)} {item.unit ?? ''}
               </TableCell>
