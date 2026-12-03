@@ -1,5 +1,5 @@
 import type { User, UserManager } from 'oidc-client-ts'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { setAuthHandlers } from '@/api/client'
 
@@ -44,6 +44,10 @@ function signinCallbackOnce(manager: UserManager): Promise<User | undefined> {
 
 export function AuthProvider({ manager, children }: { manager: UserManager; children: ReactNode }) {
   const [state, setState] = useState<AuthState>({ status: 'loading' })
+  // Saindo: o signoutRedirect remove o usuário (userUnloaded) antes de deixar a página. Sem esta
+  // trava, a tela protegida veria "anônimo" e iniciaria um login no meio da saída, deixando o
+  // state desse login (com o verificador do PKCE) órfão no sessionStorage.
+  const leaving = useRef(false)
 
   const login = useCallback(
     async (returnTo?: string) => {
@@ -59,9 +63,18 @@ export function AuthProvider({ manager, children }: { manager: UserManager; chil
     [manager],
   )
   const logout = useCallback(async () => {
-    const user = await manager.getUser()
-    await manager.removeUser()
-    await manager.signoutRedirect({ id_token_hint: user?.id_token })
+    leaving.current = true
+    try {
+      const user = await manager.getUser()
+      await manager.signoutRedirect({ id_token_hint: user?.id_token })
+    } catch {
+      leaving.current = false
+      await manager.removeUser()
+      setState({
+        status: 'anonymous',
+        error: 'Não foi possível encerrar a sessão no servidor de identidade. Feche o navegador.',
+      })
+    }
   }, [manager])
 
   useEffect(() => {
@@ -82,12 +95,14 @@ export function AuthProvider({ manager, children }: { manager: UserManager; chil
       update(stateFromUser(await manager.getUser()))
     }
     void init()
+    // States de login que ficaram para trás (aba fechada no meio do login etc.), após 15 minutos.
+    void manager.clearStaleState().catch(() => undefined)
 
     const offLoaded = manager.events.addUserLoaded((user) => {
       update(stateFromUser(user))
     })
     const offUnloaded = manager.events.addUserUnloaded(() => {
-      update({ status: 'anonymous' })
+      if (!leaving.current) update({ status: 'anonymous' })
     })
     const offRenewError = manager.events.addSilentRenewError(() => {
       void manager.removeUser()
