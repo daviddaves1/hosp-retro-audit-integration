@@ -15,6 +15,22 @@ export const AccountPage = lazy(() =>
   import('@/features/auditor/AccountPage').then((m) => ({ default: m.AccountPage })),
 )
 
+export const RulesPage = lazy(() =>
+  import('@/features/gestor/RulesPage').then((m) => ({ default: m.RulesPage })),
+)
+export const IndicatorsPage = lazy(() =>
+  import('@/features/gestor/IndicatorsPage').then((m) => ({ default: m.IndicatorsPage })),
+)
+export const ProvidersPage = lazy(() =>
+  import('@/features/gestor/ProvidersPage').then((m) => ({ default: m.ProvidersPage })),
+)
+export const AuditLogPage = lazy(() =>
+  import('@/features/gestor/AuditLogPage').then((m) => ({ default: m.AuditLogPage })),
+)
+export const DeadJobsPage = lazy(() =>
+  import('@/features/gestor/DeadJobsPage').then((m) => ({ default: m.DeadJobsPage })),
+)
+
 /** Exige o papel e mostra um esqueleto enquanto o código da tela chega. */
 export function Guarded({ roles, children }: { roles: readonly Role[]; children: ReactNode }) {
   return (

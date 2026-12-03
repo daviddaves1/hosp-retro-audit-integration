@@ -15,6 +15,13 @@ export const auditor: Principal = {
   hospitalCode: null,
 }
 
+export const gestor: Principal = {
+  username: 'gestor1',
+  name: 'Gestor Um',
+  roles: ['GESTOR'],
+  hospitalCode: null,
+}
+
 /** Renderiza rotas com sessão falsa, React Query sem retry e o Toaster (para ler os avisos). */
 export function renderRoutes(
   routes: RouteObject[],

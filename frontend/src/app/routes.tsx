@@ -11,12 +11,27 @@ import { SignedOut } from '@/pages/SignedOut'
 
 import { AppShell } from './layout/AppShell'
 import { NAV } from './nav'
-import { AccountPage, AlertsPage, Guarded, QueuePage } from './pages'
+import {
+  AccountPage,
+  AlertsPage,
+  AuditLogPage,
+  DeadJobsPage,
+  Guarded,
+  IndicatorsPage,
+  ProvidersPage,
+  QueuePage,
+  RulesPage,
+} from './pages'
 
 /** Telas já entregues, pelo caminho do menu; as demais mostram o aviso do item do ROADMAP. */
 const PAGES: Partial<Record<string, ReactNode>> = {
   '/auditoria/fila': <QueuePage />,
   '/auditoria/alertas': <AlertsPage />,
+  '/regras': <RulesPage />,
+  '/gestao/indicadores': <IndicatorsPage />,
+  '/gestao/prestadores': <ProvidersPage />,
+  '/gestao/trilha': <AuditLogPage />,
+  '/gestao/trabalhos': <DeadJobsPage />,
 }
 
 export const routes: RouteObject[] = [

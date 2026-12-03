@@ -12,6 +12,7 @@ import type {
   GlosaStatus,
   GlosaType,
   ItemCategory,
+  RuleScope,
   Severity,
 } from '@/api/types'
 
@@ -90,4 +91,11 @@ export const CARE_TYPE: Record<string, string> = {
 export const CONTESTATION_DECISION: Record<ContestationDecision, string> = {
   MAINTAIN: 'Glosa mantida',
   REVERSE: 'Glosa revertida',
+}
+
+/** Abrangência da regra (RN04: a precedência entre local e nacional vem do contrato). */
+export const RULE_SCOPE: Record<RuleScope, string> = {
+  NATIONAL: 'Nacional',
+  OPERATOR: 'Operadora',
+  CONTRACT: 'Contrato',
 }

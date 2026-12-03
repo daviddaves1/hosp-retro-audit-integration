@@ -13,3 +13,21 @@ Object.defineProperty(window, 'matchMedia', {
       dispatchEvent: () => false,
     }) as Partial<MediaQueryList> as MediaQueryList,
 })
+
+// O Select do Radix usa captura de ponteiro e rolagem, que o jsdom não implementa.
+Element.prototype.hasPointerCapture = () => false
+Element.prototype.releasePointerCapture = () => undefined
+Element.prototype.scrollIntoView = () => undefined
+
+// Checkbox e Switch do Radix medem o próprio tamanho com ResizeObserver.
+globalThis.ResizeObserver = class {
+  observe() {
+    return undefined
+  }
+  unobserve() {
+    return undefined
+  }
+  disconnect() {
+    return undefined
+  }
+}

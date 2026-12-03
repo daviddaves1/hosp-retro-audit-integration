@@ -128,7 +128,8 @@ export function AppShell() {
         </SidebarFooter>
         <SidebarRail />
       </Sidebar>
-      <SidebarInset>
+      {/* min-w-0: sem ele a tabela larga empurra a página em vez de rolar dentro do contêiner */}
+      <SidebarInset className="min-w-0">
         <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger aria-label="Mostrar ou esconder o menu" />
           <Separator orientation="vertical" className="data-[orientation=vertical]:h-4" />

@@ -60,7 +60,7 @@
 
 ### Frente Frontend (`feat/frontend-web`)
 - [x] **S2-FE-01 | Contestações no Auditor + Destaques de IA:** exibir alertas da IA com evidência numérica/fase cirúrgica e fluxo de resposta a contestações (`MAINTAIN`/`REVERSE`).
-- [ ] **S2-FE-02 | Telas do Gestor:**
+- [x] **S2-FE-02 | Telas do Gestor:**
   - Dashboard de indicadores (`/analytics/summary`, `/comparison`, cadastro de `baselines`);
   - Gestão de regras (`/rules`, formulário dinâmico via `/rules/kinds`, nova versão `/versions`, `deactivate`, bloqueando `ASSISTENCIAL + FATAL` na UI);
   - Prestadores (`/admin/hospitals` com modal de visualização única do `webhook_secret`);

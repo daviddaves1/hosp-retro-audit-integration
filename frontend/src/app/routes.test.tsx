@@ -32,8 +32,8 @@ describe('rotas', () => {
   })
 
   it('tela ainda não entregue mostra o item do ROADMAP', async () => {
-    renderAt('/regras', auditor)
-    expect(await screen.findByText(/será entregue no item S2-FE/)).toBeInTheDocument()
+    renderAt('/prestador/contas', faturista)
+    expect(await screen.findByText(/será entregue no item S2-FE-03/)).toBeInTheDocument()
   })
 
   it('faturista não abre a mesa do auditor', async () => {
