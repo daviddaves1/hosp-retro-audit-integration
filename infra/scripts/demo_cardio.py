@@ -101,13 +101,35 @@ if os.environ.get("DEMO_SECRETS_FILE"):
 # --- clientes ------------------------------------------------------------------------------------
 
 
+class _RespeitaLimite(httpx.HTTPTransport):
+    """O gateway limita a taxa por IP (limit_req) e responde 503 no excesso: espera e tenta de novo."""
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        for tentativa in range(1, 8):
+            resposta = super().handle_request(request)
+            if resposta.status_code != 503:
+                return resposta
+            resposta.close()
+            time.sleep(0.5 * tentativa)
+        return super().handle_request(request)
+
+
+def _cliente(certificado: str | None = None) -> httpx.Client:
+    return httpx.Client(
+        base_url=e2e.GATEWAY,
+        transport=_RespeitaLimite(verify=e2e.tls(certificado)),
+        trust_env=False,
+        timeout=30,
+    )
+
+
 class Atores:
     """Clientes HTTP e tokens de cada participante, criados só quando o passo precisa."""
 
     def __init__(self) -> None:
-        self.publico = httpx.Client(base_url=e2e.GATEWAY, **{**e2e.SEM_PROXY, "verify": e2e.tls()})
-        self.tasy = httpx.Client(base_url=e2e.GATEWAY, **{**e2e.SEM_PROXY, "verify": e2e.tls("hosp-a")})
-        self.sgu = httpx.Client(base_url=e2e.GATEWAY, **{**e2e.SEM_PROXY, "verify": e2e.tls("sgu")})
+        self.publico = _cliente()
+        self.tasy = _cliente("hosp-a")
+        self.sgu = _cliente("sgu")
         self._tokens: dict[str, dict[str, str]] = {}
 
     def _token(self, nome: str, obter: Any) -> dict[str, str]:
@@ -488,7 +510,11 @@ def xml(a: Atores) -> None:
             # O hospital gerou o XML sem tirar a glosa de um item: a conferência aponta a diferença.
             codigo, cobrado = next(iter(glosadas.items()))
             errado = [(c, cobrado if c == codigo else v) for c, v in linhas]
-            r = envia(xml_tiss(conta["guide_number"], errado, resultado["total_approved"]))
+            # O total também sai sem a glosa: com glosa da conta inteira (ex.: custo atípico da fase),
+            # a conferência compara só o total geral.
+            a_mais = sum(Decimal(v) for _, v in errado) - sum(Decimal(v) for _, v in linhas)
+            total_errado = str(Decimal(resultado["total_approved"]) + a_mais)
+            r = envia(xml_tiss(conta["guide_number"], errado, total_errado))
             divergente = r.is_success and r.json()["result"] == "DIVERGENT"
             e2e.verifica(
                 f"{conta['external_id']}: XML com a glosa esquecida → divergente", divergente, r.text
