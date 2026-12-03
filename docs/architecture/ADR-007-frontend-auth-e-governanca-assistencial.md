@@ -1,7 +1,9 @@
-# ADR-005 — Autenticação do Frontend Web, Acesso do Faturista e Governança Assistencial
+# ADR-007 — Autenticação do Frontend Web, Acesso do Faturista e Governança Assistencial
 
 - **Status:** proposta
 - **Data:** 2026-12-02
+- **Numeração:** proposta como ADR-005, renumerada para ADR-007 porque o 005 já é o
+  [pipeline de CI/CD](ADR-005-pipeline-ci-cd.md).
 
 ## Contexto
 
