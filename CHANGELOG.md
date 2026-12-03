@@ -7,7 +7,23 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-03
+
+Interface web servida pelo gateway e IA da pré-auditoria. No servidor que já está no ar, rode uma vez
+`scripts/keycloak-web-client.sh` depois do deploy (ver `docs/operacao/producao-aws.md`).
+
 ### Added
+- Interface web (React + Vite) servida pelo gateway em `/`, na mesma origem da API e do Keycloak,
+  com Content-Security-Policy restritiva: fila, detalhe e decisões do auditor (com a evidência das
+  sugestões da IA), telas do gestor (regras, indicadores, prestadores, trilha e trabalhos com falha) e
+  portal do faturista (contas, glosas, contestação com anexos, resultado e notificações).
+- Login das pessoas só pelo client público `hospaudit-web` (Authorization Code + PKCE S256), com token
+  só em memória; client e usuário `faturista1` (HOSP-A) também no realm de produção, e
+  `infra/deploy/keycloak-web-client.sh` para criá-los com `kcadm.sh` num Keycloak que já existe.
+- CI: job do frontend (lint, tipos, conferência com o `openapi.json`, testes, build e `npm audit`),
+  que também é portão do CD; CodeQL para JavaScript/TypeScript.
+- Roteiro de demonstração `infra/scripts/demo_cardio.sh` (Tasy e SGU por mTLS, histórico de contas
+  finalizadas, sugestões da IA, contestação, XML TISS e pagamento), também contra a produção.
 - IA da pré-auditoria genérica (S2-IA), 100% local e sempre validada pelo auditor:
   `TherapeuticRedundancyDetector` (`AI_THERAPEUTIC_REDUNDANCY`), `CostEffectivenessDetector`
   (`AI_COST_ALTERNATIVE`) e `PhaseOutlierDetector` (`AI_PHASE_OUTLIER`), reunidos com o detector de
@@ -20,8 +36,11 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
   do item nas glosas do portal do prestador.
 
 ### Changed
-- mTLS obrigatório só nas rotas de máquina (`/accounts`, `/adapters`, `/operadora`) no gateway de
-  desenvolvimento; o portal do prestador aceita o faturista com token da web.
+- mTLS obrigatório só nas rotas de máquina (`/accounts`, `/adapters`, `/operadora`), nos gateways de
+  desenvolvimento e de produção; o portal do prestador aceita o faturista com token da web, e a API
+  continua exigindo o certificado de todo token de sistema.
+- O deploy envia o build da interface no pacote (`web/`), e o gateway de produção o monta em
+  `/srv/web`.
 - Regra `ASSISTENCIAL` não pode ser `FATAL` (API de regras e carga do catálogo).
 
 ## [2.1.0] - 2026-12-02

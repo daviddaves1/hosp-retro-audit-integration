@@ -80,10 +80,10 @@
 ## Sprint 3 — Integração Docker/Nginx, CI Unificado e Demonstração E2E
 **Meta da Sprint:** Subir tudo com um único `docker compose up --build` atrás do gateway `nginx`, integrar o build do frontend no CI e validar o roteiro de apresentação.
 
-- [ ] **S3-INT-01 | Containerização do Frontend:** criar `frontend/Dockerfile` multi-stage (Node 22 → nginx não-root) e adicionar serviço `frontend` em `infra/docker-compose.yml`.
-- [ ] **S3-INT-02 | Gateway unificado (`infra/nginx/nginx.conf`):** servir o SPA em `/` na porta `8443` (mesma origem da API, eliminando problemas de CORS em staging/produção).
-- [ ] **S3-INT-03 | CI do Frontend (`.github/workflows/ci.yml`):** adicionar job `frontend` (`npm ci`, lint, `tsc --noEmit`, `npm run build`).
-- [ ] **S3-INT-04 | Script simulador de integração (`infra/scripts/demo_cardio.sh`):** simula Tasy e SGU via mTLS (envia guia + conta cardiovascular sintética → humanos auditam e contestam na web → SGU envia XML divergente e depois corrigido → registra pagamento).
+- [x] **S3-INT-01 | Containerização do Frontend:** ~~criar `frontend/Dockerfile` multi-stage (Node 22 → nginx não-root) e adicionar serviço `frontend` em `infra/docker-compose.yml`.~~ Decisão de 03/12/2026: sem imagem nova; o build (`frontend/dist`) vai no pacote do deploy (`web/`) e é servido pelo próprio gateway, montado só leitura.
+- [x] **S3-INT-02 | Gateway unificado (`infra/nginx/nginx.conf`):** servir o SPA em `/` na porta `8443` (mesma origem da API, eliminando problemas de CORS em staging/produção). Feito nos gateways de dev e de produção, com CSP restritiva e `try_files` para o `index.html`.
+- [x] **S3-INT-03 | CI do Frontend (`.github/workflows/ci.yml`):** adicionar job `frontend` (`npm ci`, lint, `tsc --noEmit`, `npm run build`).
+- [x] **S3-INT-04 | Script simulador de integração (`infra/scripts/demo_cardio.sh`):** simula Tasy e SGU via mTLS (envia guia + conta cardiovascular sintética → humanos auditam e contestam na web → SGU envia XML divergente e depois corrigido → registra pagamento). Carrega antes 5 contas finalizadas por procedimento (histórico da IA) e roda contra a produção com `DEMO_HOST`, `DEMO_CERTS_DIR` e `DEMO_SECRETS_FILE`.
 - [ ] **S3-INT-05 | Teste ponta a ponta e merge:** validar fluxo completo do zero (`docker compose up --build`), revisar PRs em `develop` e promover release para `main`.
 
 **Critério de Aceitação (DoD) da Sprint 3:**

@@ -52,6 +52,7 @@ produção com PostgreSQL, realm sem segredos do repositório, gateway com a CA 
 passos do deploy, terminando na mesma conferência do caminho público.
 
 ```bash
+(cd frontend && npm ci && npm run build)    # a interface vai no pacote
 bash infra/deploy/ensaio-local.sh            # https://localhost:9443
 bash infra/deploy/ensaio-local.sh derrubar
 ```
@@ -61,6 +62,7 @@ bash infra/deploy/ensaio-local.sh derrubar
 Na raiz do repositório, no WSL:
 
 ```bash
+(cd frontend && npm ci && npm run build)    # a interface vai no pacote
 bash infra/deploy/preparar-servidor.sh ubuntu@<ELASTIC_IP> ~/.ssh/hospaudit-deploy.pem
 ```
 
@@ -93,7 +95,7 @@ expira no fim do deploy. Não é preciso deixar o pacote público nem guardar se
 
 ## 5. Primeiro deploy
 
-Crie uma tag nova, por exemplo `2.1.0`. O CD roda o CI, publica a imagem e para em **Deploy em
+Crie uma tag nova, por exemplo `2.2.0`. O CD roda o CI, publica a imagem e para em **Deploy em
 produção**, esperando aprovação. Aprove em **Actions → execução → Review deployments**. O log do
 job termina com a conferência:
 
@@ -105,6 +107,55 @@ OK    Rota de sistema sem certificado de cliente → 403
 OK    /metrics fora do gateway público → 404
 ```
 
+## 5.1 Interface web e faturista (a partir da 2.2.0)
+
+O job de deploy do CD roda `npm ci && npm run build` no `frontend/` e o `pacote.sh` envia o build
+em `/opt/hospaudit/web`, que o gateway serve em `https://<ELASTIC_IP>/` com Content-Security-Policy
+restritiva. O login das pessoas é pelo client público `hospaudit-web` (PKCE), na mesma origem.
+
+**Servidor que já estava no ar antes da 2.2.0:** o Keycloak só importa o realm na primeira subida
+(`--import-realm` ignora um realm que já existe). Depois do deploy da 2.2.0, rode **uma vez**:
+
+```bash
+ssh -i ~/.ssh/hospaudit-deploy.pem ubuntu@<ELASTIC_IP>
+cd /opt/hospaudit && sudo bash scripts/keycloak-web-client.sh
+```
+
+O script usa o `kcadm.sh` dentro do contêiner do Keycloak e:
+
+- cria o client `hospaudit-web` com redirect `https://${PUBLIC_HOST}/*`, ou só o atualiza se já
+  existir;
+- acrescenta `hospital_code` ao perfil de usuário;
+- cria o `faturista1` (papel `HOSPITAL`, `hospital_code` `HOSP-A`), com senha aleatória guardada em
+  `/opt/hospaudit/.env.keycloak` (`FATURISTA1_PASSWORD`).
+
+Ele não imprime segredos e pode rodar de novo sem estragar nada. Servidores novos já recebem o
+client e o `faturista1` do `realm-hospaudit.prod.json`, com a senha gerada pelo
+`servidor-bootstrap.sh`.
+
+Teste pelo navegador em `https://<ELASTIC_IP>/` com `auditor1`, `gestor1` e `faturista1`. As senhas
+estão em `/opt/hospaudit/.env.keycloak`. O certificado do gateway é da CA própria, então o navegador
+mostra um aviso.
+
+### Demonstração contra a produção
+
+O `demo_cardio` simula o Tasy e o SGU por mTLS e usa só dados sintéticos. Ele precisa da CA, dos
+certificados de cliente `hosp-a` e `sgu` e do `.env.keycloak`. Copie esses arquivos para uma pasta
+protegida na sua máquina, rode o roteiro da raiz do repositório e **apague a pasta no fim**:
+
+```bash
+umask 077; mkdir -p ~/hospaudit-demo
+ssh -i ~/.ssh/hospaudit-deploy.pem ubuntu@<ELASTIC_IP>   'cd /opt/hospaudit && sudo tar czf - pki/ca.crt pki/hosp-a.crt pki/hosp-a.key pki/sgu.crt pki/sgu.key .env.keycloak'   | tar xzf - -C ~/hospaudit-demo
+export DEMO_HOST=<ELASTIC_IP> DEMO_CERTS_DIR=~/hospaudit-demo/pki DEMO_SECRETS_FILE=~/hospaudit-demo/.env.keycloak
+bash infra/scripts/demo_cardio.sh preparar   # histórico + 3 contas; depois as pessoas na web
+bash infra/scripts/demo_cardio.sh xml
+bash infra/scripts/demo_cardio.sh pagar
+rm -rf ~/hospaudit-demo
+```
+
+Para ensaiar sem ninguém na tela, use `tudo` no lugar dos três passos. `DEMO_PORT` muda a porta,
+que por padrão é 443.
+
 ## 6. Operar
 
 | Tarefa | Como |
@@ -112,7 +163,7 @@ OK    /metrics fora do gateway público → 404
 | Ver o painel do Grafana | `ssh -i ~/.ssh/hospaudit-deploy.pem -L 3000:127.0.0.1:3000 -L 9090:127.0.0.1:9090 ubuntu@<IP>` e abrir `http://localhost:3000` (usuário `admin`, senha em `/opt/hospaudit/.env.grafana`) |
 | Logs | `ssh ... 'cd /opt/hospaudit && docker compose -f docker-compose.prod.yml logs -f api worker'` |
 | Conferir de novo | `ssh ... 'bash /opt/hospaudit/scripts/verifica-producao.sh'` |
-| Senhas dos usuários de demonstração | `/opt/hospaudit/.env.keycloak` (auditor1, auditor2, gestor1) |
+| Senhas dos usuários de demonstração | `/opt/hospaudit/.env.keycloak` (auditor1, auditor2, gestor1, faturista1) |
 | Certificado de um hospital | `/opt/hospaudit/pki/hosp-a.crt` e `.key`, assinados pela CA em `pki/ca.crt` |
 | Economizar crédito | **EC2 → Instance state → Stop** quando não estiver usando; ao religar, o Docker sobe tudo sozinho e o Elastic IP mantém o endereço |
 
