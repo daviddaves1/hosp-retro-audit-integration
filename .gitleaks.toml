@@ -1,0 +1,9 @@
+# Configuração do gitleaks (usada no CI). Mantém todas as regras padrão.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Chaves fictícias de teste e credenciais de desenvolvimento local (documentadas como dev-only)"
+paths = [
+  '''^tests/''',
+]

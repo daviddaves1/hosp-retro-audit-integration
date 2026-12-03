@@ -22,37 +22,133 @@ Sistema para integração entre o sistema hospitalar da rede prestadora (como Ta
 
 ---
 
-## Contexto, Escopo e Fluxo Proposto
+## Fluxo implementado
 
-Atualmente, a auditoria retrospectiva ocorre no papel após a alta e antes do envio do XML TISS, sem registro sistêmico das decisões, sem rastreabilidade e com alto retrabalho. Como o valor presente no XML gerado já é reconhecido formalmente — exigindo justificativa à ANS em caso de divergência entre cobrado e pago —, **a auditoria precisa ocorrer antes da geração do XML**.
-
-### Escopo
-- **Dentro do escopo:** Receber a conta hospitalar fechada (modelo *push*), auditá-la automaticamente por regras parametrizáveis, apoiar o auditor nos itens que exigem análise humana, registrar glosas com justificativa (administrativas ou assistenciais), gerenciar contestações e devolver o resultado consolidado ao hospital.
-- **Fora do escopo:** A emissão da conta pelo sistema hospitalar e a execução financeira do pagamento em si.
-
-### Fluxo Proposto
 ```text
-[Hospital (Tasy / MV)]
-   │ 1. Alta e conta fechada (modelo push, antes do XML TISS)
+[Hospital (Tasy 2018/2021 ou formato canônico)]
+   │ 1. POST da conta fechada (push, mTLS + OAuth2) — antes do XML TISS
    ▼
-[Plataforma de Pré-Auditoria (API TISS)]
-   │ 2. Identifica contrato pela carteirinha e aplica regras (locais/nacionais) + IA
-   ├──► Regra fatal ──────────────────────► Glosa automática com justificativa
-   └──► Regra não fatal / Sugestão de IA ─► Fila do Auditor (confirma / descarta / justifica)
-   │ 3. Notifica hospital (aceita ou contesta com anexos)
+[API de recepção] ── valida, pseudonimiza carteirinha/prontuário, grava + enfileira (mesma transação)
    ▼
-[Hospital gera XML TISS já ajustado] ──► [SGU confere e realiza pagamento]
+[Worker de pré-auditoria]
+   │ 2. vincula a guia autorizada, identifica o contrato pela carteirinha (RN04)
+   │    e aplica as regras vigentes (contrato > local/nacional) + IA explicável
+   ├──► regra FATAL ─────────────► glosa automática com justificativa
+   └──► NÃO FATAL / sugestão IA ─► fila do auditor (prazo de pagamento primeiro)
+   ▼
+[Auditor] assume a conta → confirma/descarta → glosa manual → conclui a revisão
+   ▼
+[Hospital] é notificado (webhook assinado ou consulta) → aceita ou contesta com anexos
+   ▼
+[Auditor] responde à contestação (mantém/reverte) → conta FINALIZADA → resultado consolidado
+   ▼
+[Hospital gera o XML TISS ajustado] → [Operadora envia o XML para conferência] → [pagamento]
 ```
+
+Cada etapa grava um marco de tempo (RF19) e um registro na trilha de auditoria imutável (RNF06).
 
 ---
 
-## Pilares Arquiteturais
+## Stack e arquitetura
 
-- **Isolamento e Segurança (RNF01 / RNF02):** Nenhum sistema acessa diretamente o banco de dados ou abre portas do outro. O hospital envia a conta via API (modelo *push*) com autenticação mútua (certificado ou OAuth2 por hospital) e criptografia em trânsito (TLS) e em repouso.
-- **Interoperabilidade e Adaptadores (RNF07 / RNF08 / RNF09):** Uso do padrão **TISS (ANS)** como contrato de dados, com adaptadores isolados por sistema/versão hospitalar (ex.: Tasy 2018/2021, MV) e avaliação futura de HL7 FHIR para documentos clínicos de suporte.
-- **Privacidade e LGPD (RNF03 / RNF04 / RNF05 / RNF06):** Tratamento como dados pessoais sensíveis de saúde (art. 5º, II e art. 11 da LGPD), trafegando o mínimo necessário, com pseudonimização do beneficiário na análise, controle de acesso por perfil (RBAC) e trilha de auditoria imutável.
-- **Motor de Regras e IA Responsável (RF06–RF11 / RNF11):** Separação clara entre **regras fatais** (glosa automática) e **regras não fatais** (decisão humana), versionamento de regras por escopo (nacional, operadora, contrato) e apoio de IA apenas como sugestão explicável validada pelo auditor.
-- **Resiliência e Prazos (RF22 / RNF10):** Comunicação assíncrona com enfileiramento e reprocessamento automático em caso de indisponibilidade, priorizando contas próximas da data limite de pagamento.
+**Python 3.13 · FastAPI · SQLAlchemy 2 · Alembic · PostgreSQL 16 · Keycloak (OIDC) · nginx (mTLS) · Docker · GitHub Actions**
+
+O motivo da escolha (e o que muda em relação à proposta com Spring Boot) está em
+[ADR-001](docs/architecture/ADR-001-stack-python-fastapi.md). Demais decisões:
+[fila no PostgreSQL](docs/architecture/ADR-002-fila-no-postgresql.md) ·
+[modelo de segurança](docs/architecture/ADR-003-modelo-de-seguranca.md) ·
+[motor de regras](docs/architecture/ADR-004-motor-de-regras.md) ·
+[inventário LGPD](docs/compliance/lgpd.md).
+
+Arquitetura hexagonal: o núcleo de auditoria só conhece o modelo canônico; cada sistema hospitalar
+entra por um adaptador próprio (`src/hospaudit/adapters/`).
+
+---
+
+## Requisitos atendidos
+
+| Requisito | Onde |
+| --- | --- |
+| RF01–RF03 recepção, formato TISS, validação e rejeição com motivo | `POST /api/v1/accounts`, `ingestion/` |
+| RF04 vínculo com a guia autorizada | `PUT /api/v1/operadora/authorizations`, `audit/pre_audit.py` |
+| RF05 contrato pela carteirinha · RN04 precedência local × nacional | `PUT /api/v1/operadora/cards`, `rules_engine/engine.py` |
+| RF06–RF08 regras parametrizadas, fatal × não fatal, administrativa × assistencial | `rules_engine/kinds.py` |
+| RF09 · RNF11 IA explicável, sempre validada por humano | `rules_engine/anomaly.py` |
+| RF10–RF11 cadastro e versionamento de regras | `/api/v1/rules` |
+| RF12–RF14 fila priorizada, análise, documentos sem acesso ao prontuário | `/api/v1/audit/*`, `POST /accounts/{id}/documents` |
+| RF15–RF17 notificação, contestação, resultado consolidado | `/api/v1/provider/*` |
+| RF18 conferência do XML TISS | `POST /api/v1/operadora/xml-conference` |
+| RF19–RF21 marcos de tempo, indicadores, linha de base | `/api/v1/analytics/*` |
+| RF22 · RNF10 contingência (fila, reprocessamento, alertas de prazo) | `queue/`, `/api/v1/admin/jobs/dead`, `/api/v1/audit/alerts` |
+| RNF01–RNF06 segurança e LGPD | `security/`, `infra/`, [ADR-003](docs/architecture/ADR-003-modelo-de-seguranca.md) |
+| RNF07–RNF08 TISS como contrato, adaptador por versão | `ingestion/schemas.py`, `adapters/tasy.py` |
+
+A especificação completa dos endpoints fica em `/docs` (Swagger) com a API rodando em
+desenvolvimento, e exportada em [`docs/architecture/openapi.json`](docs/architecture/openapi.json).
+
+---
+
+## Como rodar
+
+### Testes
+
+```bash
+uv sync                                    # instala dependências travadas (uv.lock)
+docker run -d --name pg -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:16-alpine
+uv run pytest --cov                        # testes unitários e de integração, cobertura mínima de 85%
+uv run ruff check . && uv run mypy         # lint e tipos
+```
+
+Os testes de integração recriam o banco `hospaudit_test` e aplicam as migrações do zero. Para usar
+outro servidor: `HOSPAUDIT_TEST_DATABASE_URL=postgresql+psycopg://usuario:senha@host:5432/hospaudit_test`.
+
+### Ambiente completo (Docker Compose)
+
+```bash
+cd infra
+cp .env.example .env                       # troque as senhas e gere as três chaves (instrução no arquivo)
+./scripts/gen-dev-certs.sh                 # CA de dev + certificados do gateway, HOSP-A, HOSP-B e operadora
+docker compose up --build
+```
+
+Sobe PostgreSQL, Keycloak (`localhost:8080`, realm `hospaudit` já importado), migrações, catálogo
+inicial de regras, API, worker e o gateway mTLS em `https://localhost:8443`.
+
+Exemplo — hospital enviando uma conta (client credentials + certificado de cliente):
+
+```bash
+# segredo do cliente "hospital-a" no realm de desenvolvimento (infra/keycloak/realm-hospaudit.json)
+TOKEN=$(curl -s -u "hospital-a:$HOSPITAL_A_SECRET" \
+  -d grant_type=client_credentials \
+  http://localhost:8080/realms/hospaudit/protocol/openid-connect/token | jq -r .access_token)
+
+curl --cacert certs/ca.crt --cert certs/hosp-a.crt --key certs/hosp-a.key \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d @conta.json https://localhost:8443/api/v1/accounts
+```
+
+Usuários de desenvolvimento (cliente `hospaudit-cli`, *password grant* só no ambiente local):
+`auditor1`, `auditor2`, `gestor1`. Antes da primeira conta, o gestor cadastra os prestadores em
+`POST /api/v1/admin/hospitals` e a operadora envia contrato, carteirinhas e guias em `/api/v1/operadora/*`.
+As senhas e segredos do realm de desenvolvimento estão em `infra/keycloak/realm-hospaudit.json` e
+**não podem ser usados fora da máquina local**.
+
+---
+
+## CI/CD
+
+| Workflow | Quando | O que faz |
+| --- | --- | --- |
+| `ci.yml` | todo PR (e como portão do CD) | ruff, mypy, gitleaks, bandit, pip-audit, SBOM CycloneDX, Trivy (arquivos), pytest com PostgreSQL e cobertura ≥ 85%, `alembic check`, upgrade/downgrade das migrações, build da imagem, Trivy (imagem) e smoke test não-root |
+| `cd.yml` | push na `main` → **staging**; tag `vX.Y.Z` → **produção** | roda o CI completo, publica a imagem no GHCR com SBOM e proveniência assinada (SLSA), varre a imagem publicada e faz deploy **por digest** via SSH com migração, health check e rollback automático |
+| `codeql.yml` | PR, `main` e semanal | análise estática de segurança (Python e workflows) |
+| `dependabot.yml` | semanal | atualiza dependências Python, actions (SHAs) e imagens Docker |
+
+Todas as actions são fixadas por SHA de commit. Para o CD funcionar, configure em
+**Settings → Environments** os ambientes `staging` e `production` (este com *required reviewers*) e os
+secrets `DEPLOY_SSH_HOST`, `DEPLOY_SSH_USER`, `DEPLOY_SSH_KEY` e `DEPLOY_SSH_KNOWN_HOSTS`. No servidor,
+`/opt/hospaudit` precisa ter `docker-compose.prod.yml`, `nginx.conf`, `certs/`, `.env` e `.env.migrate`
+(modelos em `infra/deploy/`). A senha do dono do schema fica só no `.env.migrate`, lido apenas pela migração.
 
 ---
 
@@ -60,37 +156,50 @@ Atualmente, a auditoria retrospectiva ocorre no papel após a alta e antes do en
 
 ```text
 .
-├── .github/                  # Templates de PR, issues e workflows de CI/CD
+├── .github/                    # CI, CD, CodeQL, Dependabot e templates
 ├── docs/
-│   ├── architecture/         # ADRs, diagramas de fluxo e decisões arquiteturais
-│   ├── compliance/           # Diretrizes LGPD, padrão TISS/ANS e controles de segurança
-│   └── requirements/         # Documento de requisitos, regras de negócio e modelo de dados
-├── infra/                    # Infraestrutura como código, containers e ambientes
-├── src/
-│   ├── adapters/             # Adaptadores isolados por sistema hospitalar (Tasy, MV)
-│   ├── analytics/            # Indicadores de glosa, tempo de faturamento e linha de base
-│   ├── audit/                # Fila priorizada, revisão do auditor e fluxo de contestação
-│   ├── ingestion/            # Recepção (push), validação estrutural TISS e vinculação de guias
-│   ├── queue/                # Contingência, filas assíncronas e alertas de prazo
-│   ├── rules_engine/         # Motor de pré-auditoria, versionamento de regras e apoio de IA
-│   └── security/             # Autenticação mútua, RBAC, pseudonimização e trilha imutável
+│   ├── architecture/           # ADRs e openapi.json
+│   ├── compliance/             # Inventário de dados e LGPD
+│   └── requirements/           # Documento de requisitos
+├── infra/
+│   ├── docker-compose.yml      # Ambiente local completo
+│   ├── deploy/                 # Compose de servidor e script de deploy do CD
+│   ├── keycloak/               # Realm OIDC de desenvolvimento
+│   ├── nginx/                  # Gateway TLS/mTLS
+│   ├── postgres/               # Papéis com privilégio mínimo
+│   ├── scripts/                # Geração de certificados de desenvolvimento
+│   └── seed/                   # Catálogo inicial de regras
+├── migrations/                 # Alembic (esquema, trilha imutável, privilégios)
+├── src/hospaudit/
+│   ├── adapters/               # Adaptadores por sistema hospitalar (Tasy 2018/2021)
+│   ├── admin/                  # Prestadores, trilha de auditoria, fila morta
+│   ├── analytics/              # Indicadores de glosa, tempos e linha de base
+│   ├── audit/                  # Pré-auditoria, fila, decisões, contestação, resultado
+│   ├── domain/                 # Modelo de dados, enums e máquina de estados
+│   ├── ingestion/              # Recepção (push), validação e documentos
+│   ├── operadora/              # Contratos, carteirinhas, guias, conferência do XML, pagamento
+│   ├── queue/                  # Fila persistente, worker, webhooks e prazos
+│   ├── rules_engine/           # Tipos de regra, precedência, API de regras e IA
+│   └── security/               # OAuth2/JWT, mTLS, pseudonimização, cripto, trilha, SSRF
 ├── tests/
-│   ├── fixtures/             # Contas fictícias/anonimizadas e matriz de cenários (sem dados reais)
-│   ├── integration/          # Testes de integração entre módulos e contratos TISS
-│   └── unit/                 # Testes unitários
-├── CHANGELOG.md              # Registro de alterações do projeto
-├── CONTRIBUTING.md           # Guia de contribuição e política estrita de dados sintéticos
-├── LICENSE                   # Licença MIT
-└── SECURITY.md               # Política de segurança e conformidade LGPD
+│   ├── fixtures/               # Contas sintéticas (sem dados reais)
+│   ├── integration/            # Fluxo completo, segurança, contingência, regras e IA
+│   └── unit/                   # Regras, adaptadores, XML e segurança
+├── Dockerfile                  # Imagem única (API, worker, migrações), usuário não-root
+└── pyproject.toml / uv.lock    # Dependências travadas
 ```
 
 ---
 
 ## Próximos Passos
 
-- [ ] Priorizar os requisitos (RF01–RF22 e RNF01–RNF12) para a prova de conceito (MVP).
-- [ ] Montar a matriz de cenários com dados fictícios/anonimizados para simular contas hospitalares.
-- [ ] Levantar com a auditora a lista inicial de regras fatais e não fatais.
-- [ ] Pesquisar a estrutura de exportação do Tasy por versão e o padrão XML TISS vigente.
-- [ ] Avaliar HL7 FHIR para documentos clínicos de suporte e referências de interoperabilidade.
-- [ ] Definir questões arquiteturais em aberto (hospedagem da plataforma, SLA de pagamento e dados clínicos mínimos).
+O planejamento detalhado em **Sprints** (Backend, IA Cardiovascular, Frontend e Integração) está em
+[`docs/ROADMAP.md`](docs/ROADMAP.md), com as decisões de integração em
+[`ADR-005`](docs/architecture/ADR-005-frontend-auth-e-governanca-assistencial.md) e a especificação da IA em
+[`docs/requirements/proposta-ia-auditoria-cardiovascular.md`](docs/requirements/proposta-ia-auditoria-cardiovascular.md).
+
+- [ ] **Sprint 1:** Destravar autenticação web (Keycloak PKCE + faturista), trava assistencial e base do Frontend + telas do Auditor.
+- [ ] **Sprint 2:** Implementar as 3 frentes de IA cardiovascular (`anomaly.py`) e telas de Gestor + Portal do Prestador.
+- [ ] **Sprint 3:** Integrar Frontend no Docker/Nginx/CI e executar demonstração ponta a ponta (Tasy + SGU).
+- [ ] Validar com a auditora o catálogo de regras (`infra/seed/catalogo-inicial.json`) e o leiaute real de exportação do Tasy.
+- [ ] Obter a linha de base do processo manual (RF21) e definir hospedagem/IdP de produção.
