@@ -60,6 +60,7 @@ O motivo da escolha (e o que muda em relação à proposta com Spring Boot) est�
 [motor de regras](docs/architecture/ADR-004-motor-de-regras.md) ·
 [pipeline de CI/CD](docs/architecture/ADR-005-pipeline-ci-cd.md) ·
 [observabilidade](docs/architecture/ADR-006-observabilidade-golden-signals.md) ·
+[frontend, faturista e governança assistencial](docs/architecture/ADR-007-frontend-auth-e-governanca-assistencial.md) ·
 [inventário LGPD](docs/compliance/lgpd.md).
 
 Arquitetura hexagonal: o núcleo de auditoria só conhece o modelo canônico; cada sistema hospitalar
@@ -230,7 +231,7 @@ própria máquina: `bash infra/deploy/ensaio-local.sh`.
 
 O planejamento detalhado em **Sprints** (Backend, IA da pré-auditoria, Frontend e Integração) está em
 [`docs/ROADMAP.md`](docs/ROADMAP.md), com as decisões de integração em
-[`ADR-005`](docs/architecture/ADR-005-frontend-auth-e-governanca-assistencial.md) e a especificação da IA em
+[`ADR-007`](docs/architecture/ADR-007-frontend-auth-e-governanca-assistencial.md) e a especificação da IA em
 [`docs/requirements/proposta-ia-auditoria-cardiovascular.md`](docs/requirements/proposta-ia-auditoria-cardiovascular.md).
 
 - [ ] **Sprint 1:** Destravar autenticação web (Keycloak PKCE + faturista), trava assistencial e base do Frontend + telas do Auditor.

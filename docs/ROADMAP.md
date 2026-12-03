@@ -21,7 +21,7 @@
 **Meta da Sprint:** Destravar autenticação web (Keycloak PKCE + faturista), garantir a trava assistencial no backend e colocar o esqueleto do Frontend rodando com login real e tela do Auditor.
 
 ### Frente Backend (`feat/backend-integracao-ui`)
-- [ ] **S1-BE-01 | Client OIDC `hospaudit-web` no Keycloak:** configurar Authorization Code + PKCE S256 em `infra/keycloak/realm-hospaudit.json` com mapper de audiência `hospaudit-api` e `redirectUris`/`webOrigins` para dev (`5173`) e gateway (`8443`). *(Ver [ADR-005](architecture/ADR-005-frontend-auth-e-governanca-assistencial.md)).*
+- [ ] **S1-BE-01 | Client OIDC `hospaudit-web` no Keycloak:** configurar Authorization Code + PKCE S256 em `infra/keycloak/realm-hospaudit.json` com mapper de audiência `hospaudit-api` e `redirectUris`/`webOrigins` para dev (`5173`) e gateway (`8443`). *(Ver [ADR-007](architecture/ADR-007-frontend-auth-e-governanca-assistencial.md)).*
 - [ ] **S1-BE-02 | Acesso web do Faturista sem quebrar mTLS de máquina:** criar usuário humano de faturista (`faturista1`, `hospital_code: HOSP-A`), ajustar `infra/nginx/nginx.conf` (mTLS obrigatório apenas para `/accounts`, `/adapters` e `/operadora`) e `src/hospaudit/security/auth.py` (`_check_client_cert_binding`).
 - [ ] **S1-BE-03 | Endpoints e campos de apoio à UI:**
   - `GET /api/v1/admin/hospitals` em `src/hospaudit/admin/api.py`;
