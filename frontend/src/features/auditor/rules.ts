@@ -1,4 +1,4 @@
-import type { AccountDetail, DocumentInfo, Finding } from '@/api/types'
+import type { AccountDetail, DocumentInfo, Finding, Glosa } from '@/api/types'
 
 /** Mesmas regras da API (audit/service.py), só para habilitar botões e explicar o porquê. */
 export const MIN_NOTE_LENGTH = 10
@@ -6,6 +6,18 @@ export const MAX_NOTE_LENGTH = 4000
 
 export function canDecide(account: AccountDetail, me: string): boolean {
   return account.status === 'PENDING_REVIEW' && account.assigned_auditor === me
+}
+
+/** Responder contestação: conta contestada e atribuída a quem responde (audit/service.py). */
+export function canReply(account: AccountDetail, me: string): boolean {
+  return account.status === 'CONTESTED' && account.assigned_auditor === me
+}
+
+/** Glosas com contestação (aberta ou já respondida), as abertas primeiro. */
+export function contestedGlosas(account: AccountDetail): Glosa[] {
+  return account.glosas
+    .filter((g) => g.contestations.length > 0)
+    .sort((a, b) => Number(b.status === 'CONTESTED') - Number(a.status === 'CONTESTED'))
 }
 
 export function openFindings(account: AccountDetail): Finding[] {

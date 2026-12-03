@@ -59,7 +59,7 @@
 - [x] **S2-IA-05 | `CompositeAnomalyDetector` + Fixtures cardiovasculares (exemplo):** plugar em `run_pre_audit`, criar contas sintéticas cardiovasculares em `tests/fixtures/contas_cardio.py` e cobrir com testes unitários e de integração.
 
 ### Frente Frontend (`feat/frontend-web`)
-- [ ] **S2-FE-01 | Contestações no Auditor + Destaques de IA:** exibir alertas da IA com evidência numérica/fase cirúrgica e fluxo de resposta a contestações (`MAINTAIN`/`REVERSE`).
+- [x] **S2-FE-01 | Contestações no Auditor + Destaques de IA:** exibir alertas da IA com evidência numérica/fase cirúrgica e fluxo de resposta a contestações (`MAINTAIN`/`REVERSE`).
 - [ ] **S2-FE-02 | Telas do Gestor:**
   - Dashboard de indicadores (`/analytics/summary`, `/comparison`, cadastro de `baselines`);
   - Gestão de regras (`/rules`, formulário dinâmico via `/rules/kinds`, nova versão `/versions`, `deactivate`, bloqueando `ASSISTENCIAL + FATAL` na UI);

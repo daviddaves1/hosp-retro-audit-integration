@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api, unwrap } from '@/api/client'
 import { ApiError, toApiError } from '@/api/errors'
-import type { FindingDecisionIn, ManualGlosaIn } from '@/api/types'
+import type { ContestationReplyIn, FindingDecisionIn, ManualGlosaIn } from '@/api/types'
 
 export const auditorKeys = {
   all: ['auditor'] as const,
@@ -104,6 +104,21 @@ export function useManualGlosa(accountId: string) {
       unwrap(
         api.POST('/api/v1/audit/accounts/{account_id}/glosas', {
           params: { path: { account_id: accountId } },
+          body,
+        }),
+      ),
+    onSuccess: invalidate,
+  })
+}
+
+/** Resposta à contestação do hospital: manter ou reverter a glosa (RF15). */
+export function useReplyContestation(accountId: string) {
+  const invalidate = useInvalidateAccount(accountId)
+  return useMutation({
+    mutationFn: ({ glosaId, body }: { glosaId: string; body: ContestationReplyIn }) =>
+      unwrap(
+        api.POST('/api/v1/audit/glosas/{glosa_id}/reply', {
+          params: { path: { glosa_id: glosaId } },
           body,
         }),
       ),

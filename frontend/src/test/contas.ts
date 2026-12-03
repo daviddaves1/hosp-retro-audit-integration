@@ -1,4 +1,4 @@
-import type { AccountDetail, Finding, QueueEntry } from '@/api/types'
+import type { AccountDetail, Finding, Glosa, QueueEntry } from '@/api/types'
 
 /** Conta fictícia (dados sintéticos, como os de tests/fixtures do backend). */
 export const ACCOUNT_ID = '11111111-1111-4111-8111-111111111111'
@@ -95,6 +95,37 @@ export function queueEntry(overrides: Partial<QueueEntry> = {}): QueueEntry {
     open_findings: 1,
     contested_glosas: 0,
     assigned_auditor: null,
+    ...overrides,
+  }
+}
+
+/** Glosa contestada pelo hospital, aguardando a resposta do auditor. */
+export function contestedGlosa(overrides: Partial<Glosa> = {}): Glosa {
+  return {
+    id: 'g-1',
+    item_id: 'i-1',
+    item_code: '70000001',
+    item_description: 'Stent farmacológico',
+    origin: 'AUDITOR_CONFIRMED',
+    glosa_type: 'ADMINISTRATIVA',
+    rule_code: 'AI_COST_ALTERNATIVE',
+    amount: '4350.00',
+    reason: 'Equivalente mais barato disponível no histórico.',
+    status: 'CONTESTED',
+    created_by: 'auditor1',
+    created_at: '2026-11-20T12:00:00Z',
+    contestations: [
+      {
+        id: 'c-1',
+        argument: 'Paciente com indicação de stent farmacológico conforme laudo anexo.',
+        created_by: 'faturista1',
+        created_at: '2026-11-25T12:00:00Z',
+        reply: null,
+        decision: null,
+        replied_by: null,
+        replied_at: null,
+      },
+    ],
     ...overrides,
   }
 }

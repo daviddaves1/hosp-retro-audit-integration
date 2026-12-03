@@ -33,7 +33,7 @@ function returnToFrom(user: User | undefined): string | undefined {
  */
 const callbacks = new WeakMap<UserManager, Promise<User | undefined>>()
 
-export function signinCallbackOnce(manager: UserManager): Promise<User | undefined> {
+function signinCallbackOnce(manager: UserManager): Promise<User | undefined> {
   let pending = callbacks.get(manager)
   if (!pending) {
     pending = manager.signinCallback()

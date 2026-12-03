@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, CheckCheckIcon, UndoIcon, UserRoundCheckIcon } from 'lucide-react'
+import { ArrowLeftIcon, BotIcon, CheckCheckIcon, UndoIcon, UserRoundCheckIcon } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 
@@ -30,13 +30,25 @@ import { formatDateTime, formatMoney } from '@/lib/format'
 
 import { useAccount, useClaim, useCompleteReview, useRelease } from './api'
 import { DeadlineBadge } from './DeadlineBadge'
+import { ContestationsPanel } from './ContestationsPanel'
 import { DocumentsPanel } from './DocumentsPanel'
 import { FindingsPanel } from './FindingsPanel'
 import { GlosasPanel } from './GlosasPanel'
 import { ItemsTable } from './ItemsTable'
-import { asDocuments, canDecide, completeReviewBlocker, openFindings } from './rules'
+import {
+  asDocuments,
+  canDecide,
+  canReply,
+  completeReviewBlocker,
+  contestedGlosas,
+  openFindings,
+} from './rules'
 
 const QUEUE_PATH = '/auditoria/fila'
+
+function openLabel(n: number): string {
+  return n === 1 ? '1 aberta' : `${n} abertas`
+}
 
 function Summary({ account }: { account: AccountDetail }) {
   const rows: [string, React.ReactNode][] = [
@@ -225,6 +237,10 @@ export function AccountPage() {
   const blocker = completeReviewBlocker(account, me)
   const open = openFindings(account).length
   const mine = account.assigned_auditor === me
+  const replyable = canReply(account, me)
+  const contested = contestedGlosas(account)
+  const openContestations = contested.filter((g) => g.status === 'CONTESTED').length
+  const aiOpen = account.findings.filter((f) => f.source === 'AI' && f.status === 'OPEN').length
 
   return (
     <div className="flex flex-col gap-4">
@@ -234,6 +250,12 @@ export function AccountPage() {
           <CardTitle className="flex flex-wrap items-center gap-2">
             Conta {account.external_id}
             <Badge variant="outline">{ACCOUNT_STATUS[account.status]}</Badge>
+            {aiOpen > 0 && (
+              <Badge variant="secondary">
+                <BotIcon data-icon="inline-start" />
+                {aiOpen === 1 ? '1 sugestão da IA' : `${aiOpen} sugestões da IA`}
+              </Badge>
+            )}
           </CardTitle>
           <CardAction>
             <Badge variant={mine ? 'default' : 'secondary'}>
@@ -253,25 +275,39 @@ export function AccountPage() {
                 <CompleteReviewButton account={account} blocker={blocker} />
               )}
               <ReleaseButton accountId={account.id} />
-              {blocker && <span className="text-sm text-muted-foreground">{blocker}</span>}
+              {account.status === 'PENDING_REVIEW' && blocker && (
+                <span className="text-sm text-muted-foreground">{blocker}</span>
+              )}
             </div>
           )}
           {account.status === 'CONTESTED' && (
             <p className="text-sm text-muted-foreground">
-              O hospital contestou glosas desta conta. A resposta às contestações chega no item
-              S2-FE-01.
+              {openContestations === 1
+                ? 'O hospital contestou 1 glosa.'
+                : `O hospital contestou ${openContestations} glosas.`}{' '}
+              {replyable
+                ? 'Responda na aba Contestações. Quando todas as glosas estiverem resolvidas, a conta é finalizada.'
+                : 'Assuma a conta para responder.'}
             </p>
           )}
         </CardContent>
       </Card>
 
-      <Tabs defaultValue="findings">
-        <TabsList>
+      <Tabs defaultValue={account.status === 'CONTESTED' ? 'contestations' : 'findings'}>
+        <TabsList className="flex-wrap">
           <TabsTrigger value="findings">
-            Ocorrências {open > 0 ? `(${open} abertas)` : `(${account.findings.length})`}
+            Ocorrências {open > 0 ? `(${openLabel(open)})` : `(${account.findings.length})`}
           </TabsTrigger>
           <TabsTrigger value="items">Itens ({account.items.length})</TabsTrigger>
           <TabsTrigger value="glosas">Glosas ({account.glosas.length})</TabsTrigger>
+          {contested.length > 0 && (
+            <TabsTrigger value="contestations">
+              Contestações{' '}
+              {openContestations > 0
+                ? `(${openLabel(openContestations)})`
+                : `(${contested.length})`}
+            </TabsTrigger>
+          )}
           <TabsTrigger value="documents">
             Documentos ({asDocuments(account.documents).length})
           </TabsTrigger>
@@ -284,6 +320,9 @@ export function AccountPage() {
         </TabsContent>
         <TabsContent value="glosas" className="pt-2">
           <GlosasPanel account={account} decidable={decidable} />
+        </TabsContent>
+        <TabsContent value="contestations" className="pt-2">
+          <ContestationsPanel account={account} canReply={replyable} />
         </TabsContent>
         <TabsContent value="documents" className="pt-2">
           <DocumentsPanel account={account} />

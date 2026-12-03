@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 
 import { setAuthHandlers } from '@/api/client'
 import { stubFetch, type Fake, type FakeHandler } from '@/test/fetch'
-import { ACCOUNT_ID, account, finding } from '@/test/contas'
+import { ACCOUNT_ID, account, contestedGlosa, finding } from '@/test/contas'
 import { page, renderRoutes } from '@/test/render'
 
 import { AccountPage } from './AccountPage'
@@ -35,6 +35,7 @@ describe('mesa da conta', () => {
     expect(within(fatal).getByText('GUIA_VENCIDA')).toBeInTheDocument()
     expect(within(fatal).queryByRole('button', { name: 'Confirmar' })).not.toBeInTheDocument()
     expect(within(fatal).getByText('Decidida por sistema')).toBeInTheDocument()
+    expect(screen.getByText('1 sugestão da IA')).toBeInTheDocument()
     expect(screen.getByText('Com você')).toBeInTheDocument()
     expect(within(ai).getByText(/Hemodinâmica · fase intraoperatória/)).toBeInTheDocument()
   })
@@ -155,6 +156,94 @@ describe('mesa da conta', () => {
   it('404 mostra o erro da API', async () => {
     open({ status: 404, body: { title: 'Conta não encontrada' } })
     expect(await screen.findByText('Conta não encontrada')).toBeInTheDocument()
+  })
+})
+
+describe('contestações', () => {
+  const contested = (overrides = {}) =>
+    account({
+      status: 'CONTESTED',
+      findings: [finding({ status: 'CONFIRMED', decided_by: 'auditor1' })],
+      glosas: [contestedGlosa()],
+      ...overrides,
+    })
+
+  it('abre na aba de contestações, com o argumento do hospital', async () => {
+    open({ body: contested() })
+    expect(await screen.findByRole('tab', { name: /Contestações \(1 aberta\)/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(screen.getByText(/Paciente com indicação de stent/)).toBeInTheDocument()
+    expect(screen.getByText(/O hospital contestou 1 glosa/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Concluir revisão' })).not.toBeInTheDocument()
+  })
+
+  it('manter a glosa exige resposta e envia a decisão', async () => {
+    const { calls } = open(
+      { body: contested() },
+      { 'POST /api/v1/audit/glosas/g-1/reply': { body: contestedGlosa({ status: 'MAINTAINED' }) } },
+    )
+    await userEvent.click(await screen.findByRole('button', { name: 'Manter glosa' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Manter a glosa' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Manter glosa' }))
+    expect(
+      within(dialog).getByText('Escreva a resposta com pelo menos 10 caracteres.'),
+    ).toBeInTheDocument()
+    expect(calls.some((c) => c.method === 'POST')).toBe(false)
+
+    await userEvent.type(
+      within(dialog).getByLabelText('Resposta ao hospital'),
+      'Laudo não indica stent farmacológico.',
+    )
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Manter glosa' }))
+    expect(await screen.findByText(/Glosa de .*4\.350,00 mantida/)).toBeInTheDocument()
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
+      decision: 'MAINTAIN',
+      reply: 'Laudo não indica stent farmacológico.',
+    })
+  })
+
+  it('reverter usa a decisão REVERSE', async () => {
+    const { calls } = open(
+      { body: contested() },
+      { 'POST /api/v1/audit/glosas/g-1/reply': { body: contestedGlosa({ status: 'REVERSED' }) } },
+    )
+    await userEvent.click(await screen.findByRole('button', { name: 'Reverter glosa' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Reverter a glosa' })
+    await userEvent.type(
+      within(dialog).getByLabelText('Resposta ao hospital'),
+      'Laudo anexo justifica o stent.',
+    )
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Reverter glosa' }))
+    expect(await screen.findByText(/revertida/)).toBeInTheDocument()
+    expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ decision: 'REVERSE' })
+  })
+
+  it('contestação respondida mostra a resposta e não oferece botões', async () => {
+    const answered = contestedGlosa({ status: 'MAINTAINED' })
+    const [first] = answered.contestations
+    if (!first) throw new Error('contestação')
+    answered.contestations = [
+      {
+        ...first,
+        reply: 'Mantida após revisão do laudo.',
+        decision: 'MAINTAIN',
+        replied_by: 'auditor1',
+        replied_at: '2026-11-26T12:00:00Z',
+      },
+    ]
+    open({ body: account({ status: 'FINALIZED', glosas: [answered] }) })
+    await userEvent.click(await screen.findByRole('tab', { name: /Contestações \(1\)/ }))
+    expect(await screen.findByText('Mantida após revisão do laudo.')).toBeInTheDocument()
+    expect(screen.getByText(/Glosa mantida por auditor1/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Manter glosa' })).not.toBeInTheDocument()
+  })
+
+  it('conta contestada de outro auditor: só leitura', async () => {
+    open({ body: contested({ assigned_auditor: 'auditor2' }) })
+    expect(await screen.findByText(/Assuma a conta para responder/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Manter glosa' })).not.toBeInTheDocument()
   })
 })
 

@@ -5,6 +5,7 @@
 import type {
   AccountStatus,
   ClinicalPhase,
+  ContestationDecision,
   FindingSource,
   FindingStatus,
   GlosaOrigin,
@@ -84,4 +85,9 @@ export const CARE_TYPE: Record<string, string> = {
   INTERNACAO: 'Internação',
   AMBULATORIAL: 'Ambulatorial',
   URGENCIA: 'Urgência',
+}
+
+export const CONTESTATION_DECISION: Record<ContestationDecision, string> = {
+  MAINTAIN: 'Glosa mantida',
+  REVERSE: 'Glosa revertida',
 }
