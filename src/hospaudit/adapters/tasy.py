@@ -9,6 +9,10 @@ Diferenças simuladas entre versões:
 - 2018: datas ``dd/mm/aaaa HH:MM:SS`` em horário local, valores como texto com vírgula decimal
   (``"1.088,81"``), carteirinha em ``nr_carteira`` e data da conta em ``dt_conta``.
 - 2021: datas ISO 8601, valores numéricos, carteirinha em ``cd_carteirinha`` e ``dt_fechamento``.
+
+Opcionais por item, nas duas versões (S2-IA): ``dt_execucao`` (data e hora de execução) e
+``ie_fase`` (``PRE_OP``, ``INTRA_OP`` ou ``POST_OP``). Sem eles, a fase é inferida pelo setor
+(``ds_setor``) e pela data. Nomes também modelados, a confirmar com o leiaute oficial.
 """
 
 from __future__ import annotations
@@ -135,6 +139,8 @@ class TasyAdapter:
                         "professional_role": raw.get("ds_funcao"),
                         "professional_council_id": raw.get("nr_crm"),
                         "access_route": raw.get("ie_via"),
+                        "performed_at": to_dt(raw["dt_execucao"]) if raw.get("dt_execucao") else None,
+                        "clinical_phase": raw.get("ie_fase") or None,
                     }
                 )
 

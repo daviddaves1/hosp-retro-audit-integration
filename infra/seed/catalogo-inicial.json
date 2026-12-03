@@ -1,5 +1,6 @@
 {
   "_comentario": "Catálogo inicial de regras. Exemplos baseados nas verificações observadas na conta analisada no levantamento; validar com a auditoria da operadora antes do uso real.",
+  "includes": ["catalogo-farmacologico.json"],
   "contracts": [
     {"code": "PLANO-DEMO-LOCAL", "name": "Plano demonstração (regra local prevalece)", "precedence": "OPERATOR_FIRST", "payment_deadline_days": 30},
     {"code": "PLANO-DEMO-NACIONAL", "name": "Plano demonstração (regra nacional prevalece)", "precedence": "NATIONAL_FIRST", "payment_deadline_days": 30}

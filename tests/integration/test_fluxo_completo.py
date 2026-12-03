@@ -10,7 +10,7 @@ from decimal import Decimal
 
 import pytest
 
-from tests.fixtures.contas import GUIDE_A, HOSPITAL_A, account_payload
+from tests.fixtures.contas import GUIDE_A, HOSPITAL_A, HOSPITAL_B, account_payload
 from tests.integration.conftest import run_worker
 
 pytestmark = pytest.mark.integration
@@ -114,6 +114,14 @@ def test_fluxo_completo(client, actors, platform):
     view = client.get(f"/api/v1/provider/accounts/{account_id}", headers=actors.hospital_a).json()
     glosas = {g["rule_code"]: g for g in view["glosas"]}
     assert set(glosas) == {"VALOR_ITEM_DIVERGENTE", "ITEM_DUPLICADO", "TAXA_SALA_MULTIPLA"}
+    # S1-BE-03: o portal mostra código e descrição do item glosado (dados que o próprio hospital enviou)
+    items = {i["id"]: i for i in detail["items"]}
+    for g in view["glosas"]:
+        assert g["item_id"] is not None
+        assert g["item_code"] == items[g["item_id"]]["code"]
+        assert g["item_description"] == items[g["item_id"]]["description"]
+    listed = client.get("/api/v1/provider/accounts", headers=actors.hospital_a).json()
+    assert [g["item_code"] for g in listed[0]["glosas"]] == [g["item_code"] for g in view["glosas"]]
     notifications = client.get("/api/v1/provider/notifications", headers=actors.hospital_a).json()
     assert any(n["event"] == "GLOSAS_NOTIFIED" for n in notifications)
 
@@ -313,3 +321,28 @@ def test_glosa_manual_e_limite_por_item(client, actors, platform):
     assert Decimal(r.json()["amount"]) == Decimal("35.40")
     r = client.post(f"/api/v1/audit/accounts/{account_id}/glosas", json=body, headers=actors.auditor)
     assert r.status_code == 409  # sem saldo
+
+
+def test_gestor_lista_prestadores_e_contratos(client, actors, platform):
+    """S1-BE-03: telas do gestor (prestadores e seletor de regras de escopo CONTRACT)."""
+    client.patch(f"/api/v1/admin/hospitals/{HOSPITAL_B}", json={"active": False}, headers=actors.gestor)
+    r = client.get("/api/v1/admin/hospitals", headers=actors.gestor)
+    assert r.status_code == 200
+    hospitals = r.json()
+    assert [h["code"] for h in hospitals] == [HOSPITAL_A, HOSPITAL_B]
+    assert {h["code"]: h["active"] for h in hospitals} == {HOSPITAL_A: True, HOSPITAL_B: False}
+    assert all(h["has_webhook_secret"] is True for h in hospitals)
+    # O segredo do webhook só aparece na resposta do cadastro, nunca na listagem
+    assert all("webhook_secret" not in h and "webhook_secret_enc" not in h for h in hospitals)
+    assert all(secret not in r.text for secret in platform["secrets"].values())
+    ativos = client.get("/api/v1/admin/hospitals", params={"active": "true"}, headers=actors.gestor).json()
+    assert [h["code"] for h in ativos] == [HOSPITAL_A]
+
+    r = client.get("/api/v1/admin/contracts", headers=actors.gestor)
+    assert r.status_code == 200
+    contract = next(c for c in r.json() if c["code"] == "PLANO-DEMO-LOCAL")
+    assert contract["precedence"] == "OPERATOR_FIRST" and contract["payment_deadline_days"] == 30
+
+    for headers in (actors.auditor, actors.hospital_a, actors.faturista_a):
+        assert client.get("/api/v1/admin/hospitals", headers=headers).status_code == 403
+        assert client.get("/api/v1/admin/contracts", headers=headers).status_code == 403

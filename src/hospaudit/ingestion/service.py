@@ -42,8 +42,18 @@ def resolve_hospital(session: Session, principal: Principal) -> Hospital:
     return hospital
 
 
+# Campos opcionais acrescentados depois que já havia contas gravadas. Vazios, ficam fora da
+# impressão digital, para o reenvio idêntico de uma conta antiga continuar sendo "duplicada".
+_LATER_OPTIONAL_ITEM_FIELDS = ("performed_at", "clinical_phase")
+
+
 def payload_fingerprint(payload: AccountIn) -> str:
-    canonical = json.dumps(payload.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+    data = payload.model_dump(mode="json")
+    for item in data["items"]:
+        for name in _LATER_OPTIONAL_ITEM_FIELDS:
+            if item.get(name) is None:
+                item.pop(name, None)
+    canonical = json.dumps(data, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
@@ -128,6 +138,8 @@ def ingest_account(
                 professional_council_id=i.professional_council_id,
                 access_route=i.access_route,
                 counts_in_total=i.effective_counts_in_total,
+                performed_at=i.performed_at,
+                clinical_phase=i.clinical_phase,
             )
             for i in sorted(payload.items, key=lambda x: x.seq)
         ],
