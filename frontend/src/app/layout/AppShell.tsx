@@ -91,10 +91,15 @@ export function AppShell() {
         <SidebarHeader>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton size="lg" asChild>
+              <SidebarMenuButton size="lg" asChild tooltip="HospAudit">
                 <NavLink to="/">
-                  <HospitalIcon aria-hidden />
-                  <span className="font-semibold">HospAudit</span>
+                  {/* quadrado do tamanho do botão recolhido (size-8): o ícone fica centrado e o nome some */}
+                  <span className="flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+                    <HospitalIcon aria-hidden />
+                  </span>
+                  <span className="font-semibold group-data-[collapsible=icon]:hidden">
+                    HospAudit
+                  </span>
                 </NavLink>
               </SidebarMenuButton>
             </SidebarMenuItem>
@@ -132,7 +137,10 @@ export function AppShell() {
       <SidebarInset className="min-w-0">
         <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger aria-label="Mostrar ou esconder o menu" />
-          <Separator orientation="vertical" className="data-[orientation=vertical]:h-4" />
+          <Separator
+            orientation="vertical"
+            className="data-vertical:h-4 data-vertical:self-center"
+          />
           <h1 className="truncate text-sm font-medium">{title}</h1>
           {principal.hospitalCode && (
             <Badge variant="secondary" className="ml-auto">

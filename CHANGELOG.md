@@ -7,6 +7,15 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Unreleased]
 
+### Fixed
+- Diálogos da interface com texto longo (justificativa, resposta à contestação) passavam da altura
+  da tela, cortando o título e os botões sem permitir rolagem. Agora o diálogo para na altura da
+  tela e rola, e a caixa de texto cresce até um limite e rola por dentro.
+- Barra lateral recolhida: o logo ficava descentralizado e cortado; agora fica num quadrado do
+  tamanho do botão e o nome some. O separador do cabeçalho fica centralizado na vertical.
+- Teste do formulário de regras com tempo limite maior, porque passava dos 5 s com a suíte inteira
+  rodando em paralelo.
+
 ## [2.2.1] - 2026-12-03
 
 ### Fixed
