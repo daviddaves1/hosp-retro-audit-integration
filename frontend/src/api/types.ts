@@ -24,3 +24,7 @@ export type ManualGlosaIn = Schemas['ManualGlosaIn']
 export type Contestation = Schemas['ContestationOut']
 export type ContestationDecision = Schemas['ContestationDecision']
 export type ContestationReplyIn = Schemas['ContestationReplyIn']
+
+export type ProviderAccount = Schemas['ProviderAccountView']
+export type ConsolidatedResult = Schemas['ConsolidatedResult']
+export type ResultLine = Schemas['ResultLine']

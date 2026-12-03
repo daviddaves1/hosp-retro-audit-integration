@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api, unwrap } from '@/api/client'
 import { ApiError, toApiError } from '@/api/errors'
+import { saveBlob } from '@/lib/download'
 import type { ContestationReplyIn, FindingDecisionIn, ManualGlosaIn } from '@/api/types'
 
 export const auditorKeys = {
@@ -139,10 +140,7 @@ export function useCompleteReview(accountId: string) {
   })
 }
 
-/**
- * Baixa um anexo com o token (o navegador não manda Bearer num link comum) e entrega como arquivo.
- * O conteúdo fica só num blob temporário, liberado logo depois do download.
- */
+/** Baixa um anexo com o token (o navegador não manda Bearer num link comum) e entrega como arquivo. */
 export async function downloadDocument(accountId: string, documentId: string, filename: string) {
   const { data, error, response } = await api.GET(
     '/api/v1/audit/accounts/{account_id}/documents/{document_id}',
@@ -151,14 +149,5 @@ export async function downloadDocument(accountId: string, documentId: string, fi
   if (error !== undefined || !response.ok || !(data instanceof Blob)) {
     throw error instanceof ApiError ? error : toApiError(response.status, error)
   }
-  const url = URL.createObjectURL(data)
-  try {
-    const link = document.createElement('a')
-    link.href = url
-    link.download = filename
-    link.rel = 'noopener'
-    link.click()
-  } finally {
-    URL.revokeObjectURL(url)
-  }
+  saveBlob(data, filename)
 }

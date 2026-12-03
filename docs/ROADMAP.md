@@ -65,9 +65,10 @@
   - Gestão de regras (`/rules`, formulário dinâmico via `/rules/kinds`, nova versão `/versions`, `deactivate`, bloqueando `ASSISTENCIAL + FATAL` na UI);
   - Prestadores (`/admin/hospitals` com modal de visualização única do `webhook_secret`);
   - Trilha de auditoria (`/admin/audit-log` + selo `/audit-log/verify`) e fila morta (`/admin/jobs/dead` + `retry`).
-- [ ] **S2-FE-03 | Portal do Prestador / Faturista:**
+- [x] **S2-FE-03 | Portal do Prestador / Faturista:**
   - Lista de contas (`/provider/accounts`) e notificações (`/provider/notifications` + `ack`);
   - Detalhe da conta, upload de documento de suporte, botão **Aceitar** (`/glosas/{id}/accept`) e modal **Contestar** (`multipart/form-data`, até 5 arquivos);
+    - *Entregue:* os documentos de suporte entram como anexos da contestação. O upload avulso (`POST /accounts/{id}/documents`) é rota de máquina com mTLS e não é aberto ao navegador; levá-lo ao portal exige uma rota nova em `/provider` (decisão de segurança, ADR-003).
   - Resultado consolidado (`/provider/accounts/{id}/result`) com exportação JSON/CSV para geração do XML TISS.
 
 **Critério de Aceitação (DoD) da Sprint 2:**

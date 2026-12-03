@@ -22,12 +22,11 @@ export function stubFetch(routes: Record<string, Fake | FakeHandler>): FetchCall
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const request = input instanceof Request ? input : new Request(String(input))
     const url = new URL(request.url, 'http://localhost')
-    const text = request.method === 'GET' ? '' : await request.clone().text()
     calls.push({
       method: request.method,
       path: url.pathname,
       auth: request.headers.get('Authorization'),
-      body: text ? (JSON.parse(text) as unknown) : undefined,
+      body: await readBody(request),
     })
     const route = routes[`${request.method} ${url.pathname}`]
     const fake = typeof route === 'function' ? route(request) : route
@@ -44,6 +43,20 @@ export function stubFetch(routes: Record<string, Fake | FakeHandler>): FetchCall
     })
   })
   return calls
+}
+
+/**
+ * Corpo enviado: JSON como objeto. Multipart vira só o marcador `{ multipart: true }`: no jsdom,
+ * ler um FormData com File trava (o undici não consome o File do jsdom); o teste confere os
+ * campos espionando `FormData.prototype.append`.
+ */
+async function readBody(request: Request): Promise<unknown> {
+  if (request.method === 'GET') return undefined
+  if (request.headers.get('Content-Type')?.startsWith('multipart/form-data')) {
+    return { multipart: true }
+  }
+  const text = await request.clone().text()
+  return text ? (JSON.parse(text) as unknown) : undefined
 }
 
 function problem(status: number, title: string): Response {

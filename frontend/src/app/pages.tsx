@@ -31,6 +31,18 @@ export const DeadJobsPage = lazy(() =>
   import('@/features/gestor/DeadJobsPage').then((m) => ({ default: m.DeadJobsPage })),
 )
 
+export const ProviderAccountsPage = lazy(() =>
+  import('@/features/prestador/AccountsPage').then((m) => ({ default: m.AccountsPage })),
+)
+export const ProviderAccountPage = lazy(() =>
+  import('@/features/prestador/ProviderAccountPage').then((m) => ({
+    default: m.ProviderAccountPage,
+  })),
+)
+export const NotificationsPage = lazy(() =>
+  import('@/features/prestador/NotificationsPage').then((m) => ({ default: m.NotificationsPage })),
+)
+
 /** Exige o papel e mostra um esqueleto enquanto o código da tela chega. */
 export function Guarded({ roles, children }: { roles: readonly Role[]; children: ReactNode }) {
   return (

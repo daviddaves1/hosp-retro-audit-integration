@@ -18,6 +18,9 @@ import {
   DeadJobsPage,
   Guarded,
   IndicatorsPage,
+  NotificationsPage,
+  ProviderAccountPage,
+  ProviderAccountsPage,
   ProvidersPage,
   QueuePage,
   RulesPage,
@@ -32,6 +35,8 @@ const PAGES: Partial<Record<string, ReactNode>> = {
   '/gestao/prestadores': <ProvidersPage />,
   '/gestao/trilha': <AuditLogPage />,
   '/gestao/trabalhos': <DeadJobsPage />,
+  '/prestador/contas': <ProviderAccountsPage />,
+  '/prestador/notificacoes': <NotificationsPage />,
 }
 
 export const routes: RouteObject[] = [
@@ -57,6 +62,14 @@ export const routes: RouteObject[] = [
         element: (
           <Guarded roles={['AUDITOR', 'GESTOR']}>
             <AccountPage />
+          </Guarded>
+        ),
+      },
+      {
+        path: '/prestador/contas/:accountId',
+        element: (
+          <Guarded roles={['HOSPITAL']}>
+            <ProviderAccountPage />
           </Guarded>
         ),
       },

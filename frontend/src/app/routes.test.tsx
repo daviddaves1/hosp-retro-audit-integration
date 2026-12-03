@@ -1,19 +1,16 @@
-import { screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
+import { InboxIcon } from 'lucide-react'
 
 import type { Principal } from '@/auth/token'
+import { PlannedPage } from '@/pages/PlannedPage'
 import { stubFetch } from '@/test/fetch'
+import { faturista } from '@/test/prestador'
 import { auditor, renderRoutes } from '@/test/render'
 
 import { routes } from './routes'
 
 function renderAt(path: string, principal: Principal) {
   return renderRoutes(routes, path, principal).router
-}
-const faturista: Principal = {
-  username: 'faturista1',
-  name: 'Faturista Um',
-  roles: ['HOSPITAL'],
-  hospitalCode: 'HOSP-A',
 }
 
 afterEach(() => {
@@ -31,9 +28,28 @@ describe('rotas', () => {
     expect(await screen.findByText('Nenhuma conta na fila')).toBeInTheDocument()
   })
 
-  it('tela ainda não entregue mostra o item do ROADMAP', async () => {
-    renderAt('/prestador/contas', faturista)
-    expect(await screen.findByText(/será entregue no item S2-FE-03/)).toBeInTheDocument()
+  it('a raiz leva o faturista para as contas do hospital', async () => {
+    stubFetch({ 'GET /api/v1/provider/accounts': { body: [] } })
+    const router = renderAt('/', faturista)
+    expect(
+      await screen.findByText('O sistema do hospital ainda não enviou contas.'),
+    ).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/prestador/contas')
+    expect(screen.getByRole('link', { name: 'Notificações' })).toBeInTheDocument()
+  })
+
+  it('tela ainda não entregue mostra o item do ROADMAP', () => {
+    render(
+      <PlannedPage
+        item={{ path: '/x', label: 'Tela futura', icon: InboxIcon, roles: [], planned: 'S9-FE-01' }}
+      />,
+    )
+    expect(screen.getByText(/será entregue no item S9-FE-01/)).toBeInTheDocument()
+  })
+
+  it('auditor não abre a conta pelo portal do hospital', async () => {
+    renderAt('/prestador/contas/abc', auditor)
+    expect(await screen.findByText('Acesso negado')).toBeInTheDocument()
   })
 
   it('faturista não abre a mesa do auditor', async () => {
