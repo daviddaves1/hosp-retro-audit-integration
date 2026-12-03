@@ -72,6 +72,7 @@ services:
       KC_PROXY_HEADERS: xforwarded
       KC_HEALTH_ENABLED: "true"
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      PUBLIC_HOST: ${PUBLIC_HOST} # usado no redirect do client hospaudit-web do realm importado
     volumes:
       - ./keycloak:/opt/keycloak/data/import:ro # realm de produção (segredos vêm do .env.keycloak)
     depends_on:
@@ -122,6 +123,7 @@ services:
     volumes:
       - ./nginx:/etc/nginx/hospaudit:ro
       - ./certs:/etc/nginx/certs:ro # só certificado e chave do servidor + CA (a chave da CA fica em pki/)
+      - ./web:/srv/web:ro # build da interface web, enviado pelo deploy (pacote.sh)
     ports: ["${HTTPS_PORT:-443}:8443"]
     depends_on: [api]
     security_opt: ["no-new-privileges:true"]

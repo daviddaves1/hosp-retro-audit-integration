@@ -3,7 +3,7 @@
   "info": {
     "title": "HospAudit — pré-auditoria de contas hospitalares",
     "description": "Integração hospital × operadora para auditoria retrospectiva antes do XML TISS. Autenticação OAuth2 (Bearer JWT); perfis HOSPITAL, AUDITOR, GESTOR e OPERADORA.",
-    "version": "2.1.0"
+    "version": "2.2.0"
   },
   "paths": {
     "/api/v1/accounts": {

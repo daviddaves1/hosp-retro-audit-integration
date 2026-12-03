@@ -332,6 +332,23 @@ def resumo_no_github() -> None:
         f.write("\n".join(linhas) + "\n")
 
 
+def verifica_interface_web(publico: httpx.Client) -> None:
+    """O gateway serve a interface em "/" com CSP restritiva (com ou sem o build montado)."""
+    r = publico.get("/")
+    csp = r.headers.get("content-security-policy", "")
+    exigidos = ("default-src 'self'", "script-src 'self';", "frame-ancestors 'none'", "object-src 'none'")
+    verifica("Interface em / com CSP restritiva no gateway", all(e in csp for e in exigidos), csp)
+    if r.status_code == 200:
+        rota = publico.get("/auditor/fila")
+        verifica(
+            "Rota da interface cai no index.html (SPA)",
+            rota.status_code == 200 and rota.text == r.text,
+            str(rota.status_code),
+        )
+    else:
+        print("      (sem build da interface montado no gateway: só a CSP foi conferida)")
+
+
 def executa() -> int:
     publico = httpx.Client(base_url=GATEWAY, verify=tls(), **SEM_PROXY)
     hospital = httpx.Client(base_url=GATEWAY, verify=tls("hosp-a"), **SEM_PROXY)
@@ -348,6 +365,8 @@ def executa() -> int:
         180,
     ):
         return 1
+
+    verifica_interface_web(publico)
 
     h_hospital = token_de_sistema("hospital-a")
     h_operadora = token_de_sistema("sgu-integracao")

@@ -161,6 +161,62 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "hospaudit-web",
+      "name": "Interface web (auditor, gestor e faturista)",
+      "description": "SPA: Authorization Code + PKCE S256, client público, token só em memória",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "consentRequired": false,
+      "frontchannelLogout": true,
+      "fullScopeAllowed": false,
+      "rootUrl": "https://${PUBLIC_HOST}",
+      "redirectUris": [
+        "https://${PUBLIC_HOST}/*"
+      ],
+      "webOrigins": [
+        "https://${PUBLIC_HOST}"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "https://${PUBLIC_HOST}/*",
+        "oauth2.device.authorization.grant.enabled": "false",
+        "oidc.ciba.grant.enabled": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience-hospaudit-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "hospaudit-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "hospital-code",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "hospital_code",
+            "claim.name": "hospital_code",
+            "jsonType.label": "String",
+            "multivalued": "false",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
     }
   ],
   "users": [
@@ -241,6 +297,52 @@
       "realmRoles": [
         "GESTOR"
       ]
+    },
+    {
+      "username": "faturista1",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Faturista",
+      "lastName": "Um",
+      "email": "faturista1@hospaudit.local",
+      "attributes": {
+        "hospital_code": [
+          "HOSP-A"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${FATURISTA1_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "HOSPITAL"
+      ]
     }
-  ]
+  ],
+  "scopeMappings": [
+    {
+      "client": "hospaudit-web",
+      "roles": [
+        "AUDITOR",
+        "GESTOR",
+        "HOSPITAL"
+      ]
+    }
+  ],
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "subComponents": {},
+        "config": {
+          "kc.user.profile.config": [
+            "{\"attributes\": [{\"name\": \"username\", \"displayName\": \"Usuário\", \"validations\": {\"length\": {\"min\": 3, \"max\": 255}, \"username-prohibited-characters\": {}, \"up-username-not-idn-homograph\": {}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"email\", \"displayName\": \"E-mail\", \"validations\": {\"email\": {}, \"length\": {\"max\": 255}}, \"required\": {\"roles\": [\"user\"]}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"firstName\", \"displayName\": \"Nome\", \"validations\": {\"length\": {\"max\": 255}, \"person-name-prohibited-characters\": {}}, \"required\": {\"roles\": [\"user\"]}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"lastName\", \"displayName\": \"Sobrenome\", \"validations\": {\"length\": {\"max\": 255}, \"person-name-prohibited-characters\": {}}, \"required\": {\"roles\": [\"user\"]}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"hospital_code\", \"displayName\": \"Código do prestador\", \"validations\": {\"pattern\": {\"pattern\": \"^[0-9A-Za-z._-]{1,64}$\", \"error-message\": \"código do prestador inválido\"}}, \"permissions\": {\"view\": [\"admin\"], \"edit\": [\"admin\"]}, \"multivalued\": false}], \"groups\": [{\"name\": \"user-metadata\", \"displayHeader\": \"User metadata\", \"displayDescription\": \"Attributes, which refer to user metadata\"}]}"
+          ]
+        }
+      }
+    ]
+  }
 }
