@@ -1,0 +1,86 @@
+"""Configuração do client ``hospaudit-web`` no realm de desenvolvimento (S1-BE-01, ADR-003).
+
+O frontend é uma SPA: client público, só Authorization Code com PKCE S256, sem password grant,
+token com a audiência da API e só os papéis das telas humanas.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+DEV_REALM = ROOT / "infra" / "keycloak" / "realm-hospaudit.json"
+WEB_CLIENT = "hospaudit-web"
+
+
+def _realm() -> dict[str, Any]:
+    return json.loads(DEV_REALM.read_text(encoding="utf-8"))
+
+
+def _client(realm: dict[str, Any], client_id: str) -> dict[str, Any]:
+    matches = [c for c in realm["clients"] if c["clientId"] == client_id]
+    assert len(matches) == 1, f"esperado exatamente um client {client_id}"
+    return matches[0]
+
+
+@pytest.fixture(scope="module")
+def realm() -> dict[str, Any]:
+    return _realm()
+
+
+@pytest.fixture(scope="module")
+def web(realm: dict[str, Any]) -> dict[str, Any]:
+    return _client(realm, WEB_CLIENT)
+
+
+def test_client_web_e_publico_e_so_usa_authorization_code(web: dict[str, Any]) -> None:
+    assert web["enabled"] is True
+    assert web["publicClient"] is True
+    assert "secret" not in web
+    assert web["standardFlowEnabled"] is True
+    # Fluxos que não servem para navegador ficam desligados (password grant é só do hospaudit-cli).
+    assert web["implicitFlowEnabled"] is False
+    assert web["directAccessGrantsEnabled"] is False
+    assert web["serviceAccountsEnabled"] is False
+    assert web["attributes"]["oauth2.device.authorization.grant.enabled"] == "false"
+    assert web["attributes"]["oidc.ciba.grant.enabled"] == "false"
+
+
+def test_client_web_exige_pkce_s256(web: dict[str, Any]) -> None:
+    assert web["attributes"]["pkce.code.challenge.method"] == "S256"
+
+
+def test_token_do_client_web_tem_a_audiencia_da_api(realm: dict[str, Any], web: dict[str, Any]) -> None:
+    def audience(client: dict[str, Any]) -> list[dict[str, Any]]:
+        return [m for m in client["protocolMappers"] if m["protocolMapper"] == "oidc-audience-mapper"]
+
+    mapper = audience(web)
+    assert len(mapper) == 1
+    assert mapper[0]["config"]["included.custom.audience"] == "hospaudit-api"
+    assert mapper[0]["config"]["access.token.claim"] == "true"
+    # Mesmo mapper do hospaudit-cli: a API valida a audiência igual para os dois.
+    assert mapper == audience(_client(realm, "hospaudit-cli"))
+
+
+def test_redirects_e_origens_so_do_ambiente_local(web: dict[str, Any]) -> None:
+    allowed = ("http://localhost:5173", "https://localhost:8443")
+    assert web["redirectUris"] == [f"{origin}/*" for origin in allowed]
+    assert web["webOrigins"] == list(allowed)
+    logout = web["attributes"]["post.logout.redirect.uris"].split("##")
+    assert logout == [f"{origin}/*" for origin in allowed]
+    for uri in [*web["redirectUris"], *web["webOrigins"], *logout]:
+        assert uri not in ("*", "+", "/*"), "curinga aberto permite roubo do código de autorização"
+
+
+def test_token_web_carrega_so_os_papeis_das_telas(realm: dict[str, Any], web: dict[str, Any]) -> None:
+    # Sem "full scope": o token não leva OPERADORA (integração sistema a sistema) nem papéis padrão.
+    assert web["fullScopeAllowed"] is False
+    mappings = [m for m in realm.get("scopeMappings", []) if m.get("client") == WEB_CLIENT]
+    assert len(mappings) == 1
+    assert sorted(mappings[0]["roles"]) == ["AUDITOR", "GESTOR", "HOSPITAL"]
+    realm_roles = {r["name"] for r in realm["roles"]["realm"]}
+    assert set(mappings[0]["roles"]) <= realm_roles

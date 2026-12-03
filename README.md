@@ -139,7 +139,10 @@ curl --cacert certs/ca.crt --cert certs/hosp-a.crt --key certs/hosp-a.key \
 ```
 
 Usuários de desenvolvimento (cliente `hospaudit-cli`, *password grant* só no ambiente local):
-`auditor1`, `auditor2`, `gestor1`. Antes da primeira conta, o gestor cadastra os prestadores em
+`auditor1`, `auditor2`, `gestor1`. A interface web usa outro cliente, o `hospaudit-web`: público,
+Authorization Code + PKCE S256, sem *password grant*, com redirecionamento só para o servidor de
+desenvolvimento (`http://localhost:5173`) e o gateway (`https://localhost:8443`). O token desse cliente
+leva só os papéis das telas (`AUDITOR`, `GESTOR`, `HOSPITAL`). Antes da primeira conta, o gestor cadastra os prestadores em
 `POST /api/v1/admin/hospitals` e a operadora envia contrato, carteirinhas e guias em `/api/v1/operadora/*`.
 As senhas e segredos do realm de desenvolvimento estão em `infra/keycloak/realm-hospaudit.json` e
 **não podem ser usados fora da máquina local**.

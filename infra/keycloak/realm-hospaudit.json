@@ -161,6 +161,59 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "hospaudit-web",
+      "name": "Interface web (auditor, gestor e faturista)",
+      "description": "SPA: Authorization Code + PKCE S256, client público, token só em memória",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "consentRequired": false,
+      "frontchannelLogout": true,
+      "fullScopeAllowed": false,
+      "rootUrl": "http://localhost:5173",
+      "redirectUris": [
+        "http://localhost:5173/*",
+        "https://localhost:8443/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5173",
+        "https://localhost:8443"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173/*##https://localhost:8443/*",
+        "oauth2.device.authorization.grant.enabled": "false",
+        "oidc.ciba.grant.enabled": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience-hospaudit-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "hospaudit-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "scopeMappings": [
+    {
+      "client": "hospaudit-web",
+      "roles": [
+        "AUDITOR",
+        "GESTOR",
+        "HOSPITAL"
+      ]
     }
   ],
   "users": [
