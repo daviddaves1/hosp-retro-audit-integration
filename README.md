@@ -76,9 +76,10 @@ entra por um adaptador próprio (`src/hospaudit/adapters/`).
 | RF05 contrato pela carteirinha · RN04 precedência local × nacional | `PUT /api/v1/operadora/cards`, `rules_engine/engine.py` |
 | RF06–RF08 regras parametrizadas, fatal × não fatal, administrativa × assistencial | `rules_engine/kinds.py` |
 | RF09 · RNF11 IA explicável, sempre validada por humano | `rules_engine/anomaly.py` |
-| RF10–RF11 cadastro e versionamento de regras | `/api/v1/rules` |
+| RF10–RF11 cadastro e versionamento de regras | `/api/v1/rules`; contratos para o escopo `CONTRACT` em `GET /api/v1/admin/contracts` |
 | RF12–RF14 fila priorizada, análise, documentos sem acesso ao prontuário | `/api/v1/audit/*`, `POST /accounts/{id}/documents` |
-| RF15–RF17 notificação, contestação, resultado consolidado | `/api/v1/provider/*` (sistema do hospital com mTLS ou faturista pela web) |
+| RF15–RF17 notificação, contestação, resultado consolidado | `/api/v1/provider/*` (sistema do hospital com mTLS ou faturista pela web; cada glosa traz código e descrição do item) |
+| Cadastro e consulta de prestadores (gestor) | `GET`/`POST /api/v1/admin/hospitals`, `PATCH /api/v1/admin/hospitals/{code}` |
 | RF18 conferência do XML TISS | `POST /api/v1/operadora/xml-conference` |
 | RF19–RF21 marcos de tempo, indicadores, linha de base | `/api/v1/analytics/*` |
 | RF22 · RNF10 contingência (fila, reprocessamento, alertas de prazo) | `queue/`, `/api/v1/admin/jobs/dead`, `/api/v1/audit/alerts` |

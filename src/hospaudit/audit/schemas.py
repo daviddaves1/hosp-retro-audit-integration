@@ -116,6 +116,9 @@ class GlosaOut(BaseModel):
 
     id: uuid.UUID
     item_id: uuid.UUID | None
+    # Código e descrição do item glosado (None quando a glosa é da conta inteira)
+    item_code: str | None
+    item_description: str | None
     origin: GlosaOrigin
     glosa_type: GlosaType
     rule_code: str | None

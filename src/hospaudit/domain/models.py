@@ -293,6 +293,14 @@ class Glosa(Base):
         back_populates="glosa", order_by="Contestation.created_at"
     )
 
+    @property
+    def item_code(self) -> str | None:
+        return self.item.code if self.item else None
+
+    @property
+    def item_description(self) -> str | None:
+        return self.item.description if self.item else None
+
 
 class Contestation(Base):
     __tablename__ = "contestations"

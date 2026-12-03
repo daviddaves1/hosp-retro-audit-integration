@@ -8,6 +8,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, File, Form, Query, UploadFile
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from hospaudit.audit import service
 from hospaudit.audit.result import consolidate
@@ -15,7 +16,7 @@ from hospaudit.audit.schemas import ConsolidatedResult, GlosaOut, ProviderAccoun
 from hospaudit.config import get_settings
 from hospaudit.db import DbSession
 from hospaudit.domain.enums import AccountStatus
-from hospaudit.domain.models import Account, Hospital, Notification
+from hospaudit.domain.models import Account, Glosa, Hospital, Notification
 from hospaudit.errors import Conflict, NotFound
 from hospaudit.security.auth import HospitalPrincipal
 
@@ -55,6 +56,10 @@ def list_accounts(
         .join(Hospital, Hospital.id == Account.hospital_id)
         .where(Hospital.code == principal.hospital_code)
         .order_by(Account.created_at.desc())
+        # Glosas, item glosado e contestações de todas as contas da página em poucas consultas
+        .options(
+            selectinload(Account.glosas).options(selectinload(Glosa.item), selectinload(Glosa.contestations))
+        )
     )
     if status:
         stmt = stmt.where(Account.status == status)

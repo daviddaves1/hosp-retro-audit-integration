@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Path, Query
@@ -10,8 +12,8 @@ from sqlalchemy import select
 
 from hospaudit.config import get_settings
 from hospaudit.db import DbSession
-from hospaudit.domain.enums import JobStatus
-from hospaudit.domain.models import AuditLogEntry, Hospital, Job
+from hospaudit.domain.enums import JobStatus, RulePrecedence
+from hospaudit.domain.models import AuditLogEntry, Contract, Hospital, Job
 from hospaudit.errors import Conflict, DomainError, NotFound
 from hospaudit.queue.jobs import retry_dead
 from hospaudit.security import audit_trail, crypto
@@ -38,12 +40,66 @@ class HospitalPatch(BaseModel):
     rotate_webhook_secret: bool = False
 
 
+class HospitalOut(BaseModel):
+    """Prestador para a tela do gestor. O segredo do webhook nunca sai daqui (só no cadastro)."""
+
+    id: uuid.UUID
+    code: str
+    name: str
+    active: bool
+    webhook_url: str | None
+    has_webhook_secret: bool
+    created_at: datetime
+
+
+class ContractOut(BaseModel):
+    """Contrato para o seletor de regras de escopo CONTRACT."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    code: str
+    name: str
+    precedence: RulePrecedence
+    payment_deadline_days: int
+
+
 def _check_url(url: str | None) -> None:
     if url:
         try:
             validate_webhook_url(url, get_settings())
         except UnsafeWebhookTarget as exc:
             raise DomainError(str(exc)) from exc
+
+
+@router.get("/hospitals", response_model=list[HospitalOut], summary="Lista os prestadores cadastrados")
+def list_hospitals(
+    principal: GestorPrincipal, session: DbSession, active: bool | None = None
+) -> list[HospitalOut]:
+    stmt = select(Hospital).order_by(Hospital.code)
+    if active is not None:
+        stmt = stmt.where(Hospital.active.is_(active))
+    return [
+        HospitalOut(
+            id=h.id,
+            code=h.code,
+            name=h.name,
+            active=h.active,
+            webhook_url=h.webhook_url,
+            has_webhook_secret=h.webhook_secret_enc is not None,
+            created_at=h.created_at,
+        )
+        for h in session.scalars(stmt).all()
+    ]
+
+
+@router.get(
+    "/contracts",
+    response_model=list[ContractOut],
+    summary="Lista os contratos (enviados pela operadora) para as regras de escopo CONTRACT",
+)
+def list_contracts(principal: GestorPrincipal, session: DbSession) -> list[Contract]:
+    return list(session.scalars(select(Contract).order_by(Contract.code)).all())
 
 
 @router.post(

@@ -1842,21 +1842,82 @@
       }
     },
     "/api/v1/admin/hospitals": {
+      "get": {
+        "tags": [
+          "administração"
+        ],
+        "summary": "Lista os prestadores cadastrados",
+        "operationId": "list_hospitals_api_v1_admin_hospitals_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "active",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Active"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HospitalOut"
+                  },
+                  "title": "Response List Hospitals Api V1 Admin Hospitals Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "administração"
         ],
         "summary": "Cadastra prestador; o segredo do webhook aparece só agora",
         "operationId": "create_hospital_api_v1_admin_hospitals_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/HospitalIn"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -1864,8 +1925,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
                   "type": "object",
+                  "additionalProperties": true,
                   "title": "Response Create Hospital Api V1 Admin Hospitals Post"
                 }
               }
@@ -1877,6 +1938,31 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/contracts": {
+      "get": {
+        "tags": [
+          "administração"
+        ],
+        "summary": "Lista os contratos (enviados pela operadora) para as regras de escopo CONTRACT",
+        "operationId": "list_contracts_api_v1_admin_contracts_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ContractOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Contracts Api V1 Admin Contracts Get"
                 }
               }
             }
@@ -3047,6 +3133,40 @@
         ],
         "title": "ContractIn"
       },
+      "ContractOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "precedence": {
+            "$ref": "#/components/schemas/RulePrecedence"
+          },
+          "payment_deadline_days": {
+            "type": "integer",
+            "title": "Payment Deadline Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "precedence",
+          "payment_deadline_days"
+        ],
+        "title": "ContractOut",
+        "description": "Contrato para o seletor de regras de escopo CONTRACT."
+      },
       "DocumentOut": {
         "properties": {
           "id": {
@@ -3296,6 +3416,28 @@
             ],
             "title": "Item Id"
           },
+          "item_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Code"
+          },
+          "item_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Description"
+          },
           "origin": {
             "$ref": "#/components/schemas/GlosaOrigin"
           },
@@ -3345,6 +3487,8 @@
         "required": [
           "id",
           "item_id",
+          "item_code",
+          "item_description",
           "origin",
           "glosa_type",
           "rule_code",
@@ -3422,6 +3566,59 @@
           "name"
         ],
         "title": "HospitalIn"
+      },
+      "HospitalOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "webhook_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webhook Url"
+          },
+          "has_webhook_secret": {
+            "type": "boolean",
+            "title": "Has Webhook Secret"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "active",
+          "webhook_url",
+          "has_webhook_secret",
+          "created_at"
+        ],
+        "title": "HospitalOut",
+        "description": "Prestador para a tela do gestor. O segredo do webhook nunca sai daqui (só no cadastro)."
       },
       "HospitalPatch": {
         "properties": {
