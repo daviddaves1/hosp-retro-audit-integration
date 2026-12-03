@@ -31,10 +31,10 @@
 - [ ] **S1-BE-05 | Re-exportar `docs/architecture/openapi.json`** após os novos endpoints.
 
 ### Frente Frontend (`feat/frontend-web`)
-- [ ] **S1-FE-01 | Setup do projeto `frontend/`:** React + TypeScript + Vite + Tailwind CSS + `shadcn/ui` + TanStack Query + React Router + `oidc-client-ts`.
-- [ ] **S1-FE-02 | Contrato tipado automático:** gerar `src/api/schema.d.ts` via `openapi-typescript` a partir de `docs/architecture/openapi.json` e criar cliente HTTP único (Bearer token + refresh + tratamento de `application/problem+json`).
-- [ ] **S1-FE-03 | Autenticação PKCE e Shell por Perfil:** login via Keycloak (`hospaudit-web`), extração de roles (`AUDITOR`, `GESTOR`, `HOSPITAL`), `ProtectedRoute` e layout base (Sidebar + Topbar).
-- [ ] **S1-FE-04 | Telas do Auditor (v1):**
+- [x] **S1-FE-01 | Setup do projeto `frontend/`:** React + TypeScript + Vite + Tailwind CSS + `shadcn/ui` + TanStack Query + React Router + `oidc-client-ts`.
+- [x] **S1-FE-02 | Contrato tipado automático:** gerar `src/api/schema.d.ts` via `openapi-typescript` a partir de `docs/architecture/openapi.json` e criar cliente HTTP único (Bearer token + refresh + tratamento de `application/problem+json`).
+- [x] **S1-FE-03 | Autenticação PKCE e Shell por Perfil:** login via Keycloak (`hospaudit-web`), extração de roles (`AUDITOR`, `GESTOR`, `HOSPITAL`), `ProtectedRoute` e layout base (Sidebar + Topbar).
+- [x] **S1-FE-04 | Telas do Auditor (v1):**
   - Fila priorizada (`GET /api/v1/audit/queue`, `mine=true`, alertas de prazo `/alerts`, botão `claim`);
   - Mesa da conta (`GET /api/v1/audit/accounts/{id}`): visualização de itens, ocorrências (Regras Fatais, Não Fatais e IA), decisão `CONFIRM`/`DISMISS` (justificativa ≥ 10 caracteres), glosa manual, download autenticado de anexos e `complete-review`.
 
@@ -59,15 +59,16 @@
 - [x] **S2-IA-05 | `CompositeAnomalyDetector` + Fixtures cardiovasculares (exemplo):** plugar em `run_pre_audit`, criar contas sintéticas cardiovasculares em `tests/fixtures/contas_cardio.py` e cobrir com testes unitários e de integração.
 
 ### Frente Frontend (`feat/frontend-web`)
-- [ ] **S2-FE-01 | Contestações no Auditor + Destaques de IA:** exibir alertas da IA com evidência numérica/fase cirúrgica e fluxo de resposta a contestações (`MAINTAIN`/`REVERSE`).
-- [ ] **S2-FE-02 | Telas do Gestor:**
+- [x] **S2-FE-01 | Contestações no Auditor + Destaques de IA:** exibir alertas da IA com evidência numérica/fase cirúrgica e fluxo de resposta a contestações (`MAINTAIN`/`REVERSE`).
+- [x] **S2-FE-02 | Telas do Gestor:**
   - Dashboard de indicadores (`/analytics/summary`, `/comparison`, cadastro de `baselines`);
   - Gestão de regras (`/rules`, formulário dinâmico via `/rules/kinds`, nova versão `/versions`, `deactivate`, bloqueando `ASSISTENCIAL + FATAL` na UI);
   - Prestadores (`/admin/hospitals` com modal de visualização única do `webhook_secret`);
   - Trilha de auditoria (`/admin/audit-log` + selo `/audit-log/verify`) e fila morta (`/admin/jobs/dead` + `retry`).
-- [ ] **S2-FE-03 | Portal do Prestador / Faturista:**
+- [x] **S2-FE-03 | Portal do Prestador / Faturista:**
   - Lista de contas (`/provider/accounts`) e notificações (`/provider/notifications` + `ack`);
   - Detalhe da conta, upload de documento de suporte, botão **Aceitar** (`/glosas/{id}/accept`) e modal **Contestar** (`multipart/form-data`, até 5 arquivos);
+    - *Entregue:* os documentos de suporte entram como anexos da contestação. O upload avulso (`POST /accounts/{id}/documents`) é rota de máquina com mTLS e não é aberto ao navegador; levá-lo ao portal exigiria uma rota nova em `/provider` (mudança de segurança, ADR-003). Decisão de 03/12/2026: os anexos da contestação bastam por ora.
   - Resultado consolidado (`/provider/accounts/{id}/result`) com exportação JSON/CSV para geração do XML TISS.
 
 **Critério de Aceitação (DoD) da Sprint 2:**
@@ -79,10 +80,10 @@
 ## Sprint 3 — Integração Docker/Nginx, CI Unificado e Demonstração E2E
 **Meta da Sprint:** Subir tudo com um único `docker compose up --build` atrás do gateway `nginx`, integrar o build do frontend no CI e validar o roteiro de apresentação.
 
-- [ ] **S3-INT-01 | Containerização do Frontend:** criar `frontend/Dockerfile` multi-stage (Node 22 → nginx não-root) e adicionar serviço `frontend` em `infra/docker-compose.yml`.
-- [ ] **S3-INT-02 | Gateway unificado (`infra/nginx/nginx.conf`):** servir o SPA em `/` na porta `8443` (mesma origem da API, eliminando problemas de CORS em staging/produção).
-- [ ] **S3-INT-03 | CI do Frontend (`.github/workflows/ci.yml`):** adicionar job `frontend` (`npm ci`, lint, `tsc --noEmit`, `npm run build`).
-- [ ] **S3-INT-04 | Script simulador de integração (`infra/scripts/demo_cardio.sh`):** simula Tasy e SGU via mTLS (envia guia + conta cardiovascular sintética → humanos auditam e contestam na web → SGU envia XML divergente e depois corrigido → registra pagamento).
+- [x] **S3-INT-01 | Containerização do Frontend:** ~~criar `frontend/Dockerfile` multi-stage (Node 22 → nginx não-root) e adicionar serviço `frontend` em `infra/docker-compose.yml`.~~ Decisão de 03/12/2026: sem imagem nova; o build (`frontend/dist`) vai no pacote do deploy (`web/`) e é servido pelo próprio gateway, montado só leitura.
+- [x] **S3-INT-02 | Gateway unificado (`infra/nginx/nginx.conf`):** servir o SPA em `/` na porta `8443` (mesma origem da API, eliminando problemas de CORS em staging/produção). Feito nos gateways de dev e de produção, com CSP restritiva e `try_files` para o `index.html`.
+- [x] **S3-INT-03 | CI do Frontend (`.github/workflows/ci.yml`):** adicionar job `frontend` (`npm ci`, lint, `tsc --noEmit`, `npm run build`).
+- [x] **S3-INT-04 | Script simulador de integração (`infra/scripts/demo_cardio.sh`):** simula Tasy e SGU via mTLS (envia guia + conta cardiovascular sintética → humanos auditam e contestam na web → SGU envia XML divergente e depois corrigido → registra pagamento). Carrega antes 5 contas finalizadas por procedimento (histórico da IA) e roda contra a produção com `DEMO_HOST`, `DEMO_CERTS_DIR` e `DEMO_SECRETS_FILE`.
 - [ ] **S3-INT-05 | Teste ponta a ponta e merge:** validar fluxo completo do zero (`docker compose up --build`), revisar PRs em `develop` e promover release para `main`.
 
 **Critério de Aceitação (DoD) da Sprint 3:**

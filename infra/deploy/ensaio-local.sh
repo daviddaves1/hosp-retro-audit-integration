@@ -2,6 +2,7 @@
 # Ensaio da produção na sua máquina, antes de mexer na AWS: sobe o compose de PRODUÇÃO (Keycloak em
 # modo produção com banco PostgreSQL, realm sem segredos no repositório, gateway com a CA gerada)
 # usando a imagem local, roda os mesmos passos do deploy e confere o caminho público.
+# Antes: o build da interface (cd frontend && npm ci && npm run build), que vai no pacote.
 #
 #   bash infra/deploy/ensaio-local.sh            # sobe, confere e deixa no ar
 #   bash infra/deploy/ensaio-local.sh derrubar   # derruba e apaga os dados do ensaio
@@ -21,6 +22,10 @@ if [[ "${1:-}" == derrubar ]]; then
   exit 0
 fi
 
+if [[ ! -f "$(dirname "$0")/../../frontend/dist/index.html" ]]; then
+  echo "Falta o build da interface web: rode antes 'cd frontend && npm ci && npm run build'." >&2
+  exit 1
+fi
 mkdir -p "$DEST"
 chmod 700 "$DEST"
 bash "$ROOT/infra/deploy/pacote.sh" | tar xzpf - --no-same-owner -C "$DEST"
