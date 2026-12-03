@@ -66,7 +66,7 @@ describe('regras', () => {
       glosa_type: 'ADMINISTRATIVA',
       valid_to: null,
     })
-  })
+  }, 15_000) // digita muitos campos: sob carga (suíte inteira em paralelo) passa dos 5 s padrão
 
   it('ASSISTENCIAL nunca pode ser FATAL', async () => {
     stub()
