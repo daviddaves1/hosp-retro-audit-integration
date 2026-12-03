@@ -25,7 +25,9 @@ concurrency:
 env:
   UV_VERSION: "0.11.32"
   PYTHON_VERSION: "3.13"
-  NODE_VERSION: "22"
+  # Node 24 traz o npm 11: o npm 10 do Node 22 não conhece as chaves novas de atestação do registro
+  # e o "npm audit signatures" falha com EMISSINGSIGNATUREKEY.
+  NODE_VERSION: "24"
 
 jobs:
   lint:
