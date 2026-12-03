@@ -130,7 +130,7 @@ services:
     networks: [backend]
 
   prometheus:
-    image: prom/prometheus:v3.5.3
+    image: prom/prometheus:v3.16.0
     profiles: [observabilidade]
     command:
       - --config.file=/etc/prometheus/prometheus.yml
