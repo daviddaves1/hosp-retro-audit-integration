@@ -75,7 +75,7 @@ entra por um adaptador próprio (`src/hospaudit/adapters/`).
 | RF04 vínculo com a guia autorizada | `PUT /api/v1/operadora/authorizations`, `audit/pre_audit.py` |
 | RF05 contrato pela carteirinha · RN04 precedência local × nacional | `PUT /api/v1/operadora/cards`, `rules_engine/engine.py` |
 | RF06–RF08 regras parametrizadas, fatal × não fatal, administrativa × assistencial | `rules_engine/kinds.py` |
-| RF09 · RNF11 IA explicável, sempre validada por humano | `rules_engine/anomaly.py` |
+| RF09 · RNF11 IA explicável, sempre validada por humano: quantidade atípica, redundância terapêutica, alternativa mais barata e fase da cirurgia (genérica; exemplo cardiovascular nos dados) | `rules_engine/anomaly.py`, `rules_engine/clinical_phase.py`, `infra/seed/catalogo-farmacologico.json`, [proposta](docs/requirements/proposta-ia-auditoria-cardiovascular.md) |
 | RF10–RF11 cadastro e versionamento de regras | `/api/v1/rules`; contratos para o escopo `CONTRACT` em `GET /api/v1/admin/contracts` |
 | RF12–RF14 fila priorizada, análise, documentos sem acesso ao prontuário | `/api/v1/audit/*`, `POST /accounts/{id}/documents` |
 | RF15–RF17 notificação, contestação, resultado consolidado | `/api/v1/provider/*` (sistema do hospital com mTLS ou faturista pela web; cada glosa traz código e descrição do item) |
@@ -228,13 +228,13 @@ própria máquina: `bash infra/deploy/ensaio-local.sh`.
 
 ## Próximos Passos
 
-O planejamento detalhado em **Sprints** (Backend, IA Cardiovascular, Frontend e Integração) está em
+O planejamento detalhado em **Sprints** (Backend, IA da pré-auditoria, Frontend e Integração) está em
 [`docs/ROADMAP.md`](docs/ROADMAP.md), com as decisões de integração em
 [`ADR-005`](docs/architecture/ADR-005-frontend-auth-e-governanca-assistencial.md) e a especificação da IA em
 [`docs/requirements/proposta-ia-auditoria-cardiovascular.md`](docs/requirements/proposta-ia-auditoria-cardiovascular.md).
 
 - [ ] **Sprint 1:** Destravar autenticação web (Keycloak PKCE + faturista), trava assistencial e base do Frontend + telas do Auditor.
-- [ ] **Sprint 2:** Implementar as 3 frentes de IA cardiovascular (`anomaly.py`) e telas de Gestor + Portal do Prestador.
+- [ ] **Sprint 2:** telas de Gestor + Portal do Prestador. As 3 frentes de IA (`anomaly.py`, genéricas, com o exemplo cardiovascular nos dados) já estão prontas.
 - [ ] **Sprint 3:** Integrar Frontend no Docker/Nginx/CI e executar demonstração ponta a ponta (Tasy + SGU).
 - [ ] Validar com a auditora o catálogo de regras (`infra/seed/catalogo-inicial.json`) e o leiaute real de exportação do Tasy.
 - [ ] Obter a linha de base do processo manual (RF21) e definir hospedagem/IdP de produção.

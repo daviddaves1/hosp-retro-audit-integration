@@ -11,13 +11,19 @@ from hospaudit.rules_engine.anomaly import (
     AI_COST_CODE,
     AI_PHASE_CODE,
     AI_REDUNDANCY_CODE,
+    CompositeAnomalyDetector,
+    CostEffectivenessDetector,
     PhaseHistory,
+    PhaseOutlierDetector,
+    QuantityOutlierDetector,
+    TherapeuticRedundancyDetector,
     brl,
     find_cost_alternatives,
     find_phase_outliers,
     find_redundancies,
 )
 from hospaudit.rules_engine.drug_catalog import DrugCatalog, DrugInfo
+from hospaudit.rules_engine.kinds import Hit
 from tests.fixtures.contas import BASE_ITEMS
 
 D1, D2 = date(2026, 10, 10), date(2026, 10, 11)
@@ -357,3 +363,32 @@ def test_custo_da_fase_exige_amostra_minima_e_fase_usual():
     # Fase normalmente vazia (mediana zero): não há custo usual para comparar
     usual = _intra_history("1000", "1000", "1000", "1000", "1000")
     assert find_phase_outliers([med(1, "NOVO", "9000", phase=PRE)], PH, usual, **PHASE) == []
+
+
+# --- CompositeAnomalyDetector ------------------------------------------------------------------
+class _Fixed:
+    def __init__(self, *messages: str) -> None:
+        self.messages = messages
+        self.calls: list[tuple[object, object]] = []
+
+    def suggest(self, session, ctx):
+        self.calls.append((session, ctx))
+        return [Hit(m, Decimal("1"), None, {}, code=m) for m in self.messages]
+
+
+def test_composto_roda_todos_os_detectores_em_ordem_e_junta_as_sugestoes():
+    first, empty, last = _Fixed("A", "B"), _Fixed(), _Fixed("C")
+    hits = CompositeAnomalyDetector([first, empty, last]).suggest("sessão", "contexto")
+    assert [h.code for h in hits] == ["A", "B", "C"]
+    assert first.calls == empty.calls == last.calls == [("sessão", "contexto")]
+    assert CompositeAnomalyDetector([]).suggest(None, None) == []
+
+
+def test_composto_padrao_tem_os_quatro_detectores():
+    detectors = CompositeAnomalyDetector.from_settings().detectors
+    assert [type(d) for d in detectors] == [
+        QuantityOutlierDetector,
+        TherapeuticRedundancyDetector,
+        CostEffectivenessDetector,
+        PhaseOutlierDetector,
+    ]
