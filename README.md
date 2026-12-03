@@ -152,6 +152,36 @@ sistemas, com mTLS. Antes da primeira conta, o gestor cadastra os prestadores em
 As senhas e segredos do realm de desenvolvimento estão em `infra/keycloak/realm-hospaudit.json` e
 **não podem ser usados fora da máquina local**.
 
+### Interface web e demonstração (ambiente local)
+
+Com o ambiente no ar (`KEEP=1 bash infra/scripts/subida-e2e.sh`), na raiz do repositório:
+
+```bash
+cd frontend && npm ci && npm run build:local && cd ..   # interface servida pelo gateway local
+bash infra/scripts/demo_cardio.sh preparar             # Tasy e SGU simulados: histórico + 3 contas suspeitas
+```
+
+Abra `https://localhost:8443` (o navegador avisa que o certificado é da CA de desenvolvimento) e entre
+com `auditor1`, `faturista1` ou `gestor1`. Para trabalhar na interface com recarga automática, use
+`cd frontend && npm run dev` e abra `http://localhost:5173`.
+
+Depois da parte da web (auditor decide e conclui, faturista aceita ou contesta, auditor responde):
+
+```bash
+bash infra/scripts/demo_cardio.sh xml     # XML divergente e depois o corrigido
+bash infra/scripts/demo_cardio.sh pagar   # pagamento
+bash infra/scripts/demo_cardio.sh tudo    # ensaio completo pela API, sem ninguém na tela
+```
+
+- Cada `preparar` cria uma rodada nova, com contas e guias novas, então dá para repetir.
+- Para zerar o ambiente local: `docker compose -f infra/docker-compose.yml down -v`.
+- **Cuidado:** com as variáveis `DEMO_HOST`, `DEMO_CERTS_DIR` e `DEMO_SECRETS_FILE` definidas, o
+  `demo_cardio` manda os dados para a **produção**. Use um terminal sem elas para o ambiente local.
+  A demonstração contra a produção está na seção 5.1 de
+  [`docs/operacao/producao-aws.md`](docs/operacao/producao-aws.md).
+- O passo a passo de cada perfil e a demonstração completa estão em
+  [`docs/operacao/roteiros-de-uso.md`](docs/operacao/roteiros-de-uso.md).
+
 ---
 
 ## Observabilidade
@@ -237,8 +267,9 @@ O planejamento detalhado em **Sprints** (Backend, IA da pré-auditoria, Frontend
 [`ADR-007`](docs/architecture/ADR-007-frontend-auth-e-governanca-assistencial.md) e a especificação da IA em
 [`docs/requirements/proposta-ia-auditoria-cardiovascular.md`](docs/requirements/proposta-ia-auditoria-cardiovascular.md).
 
-- [ ] **Sprint 1:** Destravar autenticação web (Keycloak PKCE + faturista), trava assistencial e base do Frontend + telas do Auditor.
-- [ ] **Sprint 2:** telas de Gestor + Portal do Prestador. As 3 frentes de IA (`anomaly.py`, genéricas, com o exemplo cardiovascular nos dados) já estão prontas.
-- [ ] **Sprint 3:** Integrar Frontend no Docker/Nginx/CI e executar demonstração ponta a ponta (Tasy + SGU).
-- [ ] Validar com a auditora o catálogo de regras (`infra/seed/catalogo-inicial.json`) e o leiaute real de exportação do Tasy.
-- [ ] Obter a linha de base do processo manual (RF21) e definir hospedagem/IdP de produção.
+- [x] **Sprint 1:** autenticação web (Keycloak PKCE + faturista), trava assistencial, base do Frontend e telas do Auditor.
+- [x] **Sprint 2:** as 3 frentes de IA (`anomaly.py`, genéricas, com o exemplo cardiovascular nos dados), telas do Gestor e Portal do Prestador.
+- [x] **Sprint 3:** Frontend servido pelo gateway (dev e produção), CI do frontend e demonstração ponta a ponta (Tasy + SGU simulados), em produção desde a 2.2.0.
+- [ ] Validar com a auditora o catálogo de regras (`infra/seed/catalogo-inicial.json`) e o catálogo farmacológico, e obter o leiaute real de exportação do Tasy.
+- [ ] Obter a linha de base do processo manual (RF21).
+- [ ] Definir o IdP e a custódia das chaves para uma produção real (hoje: Keycloak e chaves na própria VM da AWS).
