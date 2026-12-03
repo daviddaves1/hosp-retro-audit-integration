@@ -23,6 +23,7 @@ Aplicação em produção na AWS (EC2), implantada pelo CD com aprovação manua
 ### Fixed
 - Gateway de produção não subia em contêiner só leitura: todos os diretórios temporários do nginx ficam no `/tmp`.
 - Configurações de produção montadas como pastas (não arquivo a arquivo) e serviços com configuração montada recriados a cada deploy, para lerem a versão nova.
+- CI na organização: o gitleaks roda pela CLI open source (binário conferido por SHA-256), porque a `gitleaks-action` exige licença em repositórios de organização.
 
 ## [2.0.0] - 2026-12-01
 
