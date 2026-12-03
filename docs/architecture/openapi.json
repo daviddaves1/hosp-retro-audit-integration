@@ -2661,6 +2661,30 @@
             ],
             "title": "Counts In Total",
             "description": "Se o item entra no total geral. Padrão: honorários conveniados não entram (são pagos à parte)."
+          },
+          "performed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Performed At",
+            "description": "Data e hora de execução, se o sistema de origem tiver (mesmo dia de performed_on)"
+          },
+          "clinical_phase": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClinicalPhase"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fase da cirurgia. Sem ela, a pré-auditoria infere pelo setor e pela data."
           }
         },
         "additionalProperties": false,
@@ -2919,6 +2943,16 @@
           "cards"
         ],
         "title": "CardsIn"
+      },
+      "ClinicalPhase": {
+        "type": "string",
+        "enum": [
+          "PRE_OP",
+          "INTRA_OP",
+          "POST_OP"
+        ],
+        "title": "ClinicalPhase",
+        "description": "Fase da cirurgia em que o item foi usado (pré, intra ou pós-operatório)."
       },
       "ConsolidatedResult": {
         "properties": {
@@ -3754,6 +3788,28 @@
           "counts_in_total": {
             "type": "boolean",
             "title": "Counts In Total"
+          },
+          "performed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Performed At"
+          },
+          "clinical_phase": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClinicalPhase"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -3771,7 +3827,9 @@
           "total",
           "professional_role",
           "access_route",
-          "counts_in_total"
+          "counts_in_total",
+          "performed_at",
+          "clinical_phase"
         ],
         "title": "ItemOut"
       },

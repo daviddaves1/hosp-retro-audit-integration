@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from hospaudit.domain.enums import (
     AccountStatus,
+    ClinicalPhase,
     ContestationDecision,
     FindingSource,
     FindingStatus,
@@ -77,6 +78,8 @@ class ItemOut(BaseModel):
     professional_role: str | None
     access_route: str | None
     counts_in_total: bool
+    performed_at: datetime | None
+    clinical_phase: ClinicalPhase | None
 
 
 class FindingOut(BaseModel):

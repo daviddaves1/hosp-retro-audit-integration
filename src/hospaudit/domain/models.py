@@ -36,6 +36,7 @@ from hospaudit.db import Base
 from hospaudit.domain.enums import (
     AccountStatus,
     AttachmentKind,
+    ClinicalPhase,
     ContestationDecision,
     FindingSource,
     FindingStatus,
@@ -48,6 +49,7 @@ from hospaudit.domain.enums import (
     Milestone,
     RulePrecedence,
     RuleScope,
+    SectorKind,
     Severity,
     XmlConferenceResult,
 )
@@ -203,6 +205,10 @@ class AccountItem(Base):
     professional_council_id: Mapped[str | None] = mapped_column(String(20))
     access_route: Mapped[str | None] = mapped_column(String(1))
     counts_in_total: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Opcionais (S2-IA): hora de execução, quando o sistema de origem manda, e fase da cirurgia.
+    # Sem a fase na conta, a pré-auditoria a infere pelo setor e pela data (clinical_phase.py).
+    performed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    clinical_phase: Mapped[ClinicalPhase | None] = mapped_column(_enum(ClinicalPhase, "clinical_phase"))
 
     account: Mapped[Account] = relationship(back_populates="items")
 
@@ -442,6 +448,41 @@ class Baseline(Base):
     unit: Mapped[str] = mapped_column(String(20), nullable=False)
     source: Mapped[str] = mapped_column(String(200), nullable=False)
     updated_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class DrugCatalogEntry(Base):
+    """Catálogo farmacológico de referência para a IA (S2-IA), carregado pelo seed.
+
+    Genérico: qualquer especialidade entra só com dados novos. ``expected_phases`` vazio quer dizer
+    "qualquer fase"; ``combination_allowed`` dispensa o alerta de redundância (terapia combinada).
+    """
+
+    __tablename__ = "drug_catalog"
+
+    code: Mapped[str] = mapped_column(String(20), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    active_ingredient: Mapped[str] = mapped_column(String(120), nullable=False)
+    therapeutic_class: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    equivalence_group: Mapped[str | None] = mapped_column(String(80), index=True)
+    reference_price: Mapped[Decimal | None] = mapped_column(Numeric(14, 4))
+    route: Mapped[str | None] = mapped_column(String(20))
+    expected_phases: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
+    combination_allowed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class SectorPhase(Base):
+    """Setor do hospital → tipo de setor para inferir a fase da cirurgia (dado, não código)."""
+
+    __tablename__ = "sector_phases"
+
+    pattern: Mapped[str] = mapped_column(String(80), primary_key=True)  # normalizado, sem acento
+    kind: Mapped[SectorKind] = mapped_column(_enum(SectorKind, "sector_kind"), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )

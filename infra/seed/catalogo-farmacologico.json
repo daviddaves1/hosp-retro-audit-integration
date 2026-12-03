@@ -1,0 +1,40 @@
+{
+  "_comentario": "Catálogo farmacológico e mapa de setores da IA da pré-auditoria (S2-IA). O formato é genérico; por enquanto só há o EXEMPLO cardiovascular. Códigos (98xxxxxx) e preços de referência são FICTÍCIOS e as classes e equivalências são ilustrativas: validar com a auditoria da operadora antes do uso real. expected_phases vazio = qualquer fase; combination_allowed = uso conjunto esperado na mesma classe (não é redundância).",
+  "sector_phases": [
+    {"pattern": "Centro cirúrgico", "kind": "SURGICAL"},
+    {"pattern": "Sala operatória", "kind": "SURGICAL"},
+    {"pattern": "Hemodinâmica", "kind": "SURGICAL"},
+    {"pattern": "Unidade de internação", "kind": "WARD"},
+    {"pattern": "Unidades de internação", "kind": "WARD"},
+    {"pattern": "UTI", "kind": "WARD"},
+    {"pattern": "Unidade de terapia intensiva", "kind": "WARD"},
+    {"pattern": "Posto", "kind": "WARD"},
+    {"pattern": "Enfermaria", "kind": "WARD"},
+    {"pattern": "Apartamento", "kind": "WARD"},
+    {"pattern": "Pronto-socorro", "kind": "WARD"}
+  ],
+  "drugs": [
+    {"code": "98000101", "name": "Omeprazol 40 mg pó para solução injetável", "active_ingredient": "omeprazol", "therapeutic_class": "INIBIDOR_BOMBA_PROTONS", "equivalence_group": "IBP_INJETAVEL", "reference_price": "28.00", "route": "IV"},
+    {"code": "98000102", "name": "Pantoprazol 40 mg pó para solução injetável", "active_ingredient": "pantoprazol", "therapeutic_class": "INIBIDOR_BOMBA_PROTONS", "equivalence_group": "IBP_INJETAVEL", "reference_price": "42.00", "route": "IV"},
+    {"code": "98000103", "name": "Esomeprazol 40 mg pó para solução injetável", "active_ingredient": "esomeprazol", "therapeutic_class": "INIBIDOR_BOMBA_PROTONS", "equivalence_group": "IBP_INJETAVEL", "reference_price": "61.00", "route": "IV"},
+
+    {"code": "98000201", "name": "Heparina sódica 5.000 UI/ml", "active_ingredient": "heparina não fracionada", "therapeutic_class": "ANTICOAGULANTE_PARENTERAL", "reference_price": "18.50", "route": "IV", "expected_phases": ["PRE_OP", "INTRA_OP", "POST_OP"]},
+    {"code": "98000202", "name": "Enoxaparina 40 mg seringa", "active_ingredient": "enoxaparina", "therapeutic_class": "ANTICOAGULANTE_PARENTERAL", "reference_price": "46.00", "route": "SC", "expected_phases": ["PRE_OP", "POST_OP"]},
+    {"code": "98000301", "name": "Cloridrato de protamina 1.000 UI/ml", "active_ingredient": "protamina", "therapeutic_class": "REVERSOR_HEPARINA", "reference_price": "35.00", "route": "IV", "expected_phases": ["INTRA_OP"]},
+
+    {"code": "98000401", "name": "Propofol 10 mg/ml 20 ml", "active_ingredient": "propofol", "therapeutic_class": "ANESTESICO_GERAL", "reference_price": "24.00", "route": "IV", "expected_phases": ["INTRA_OP"], "combination_allowed": true},
+    {"code": "98000402", "name": "Sevoflurano 250 ml", "active_ingredient": "sevoflurano", "therapeutic_class": "ANESTESICO_GERAL", "reference_price": "690.00", "route": "INALATORIA", "expected_phases": ["INTRA_OP"], "combination_allowed": true},
+    {"code": "98000403", "name": "Etomidato 2 mg/ml 10 ml", "active_ingredient": "etomidato", "therapeutic_class": "ANESTESICO_GERAL", "reference_price": "31.00", "route": "IV", "expected_phases": ["INTRA_OP"], "combination_allowed": true},
+    {"code": "98000501", "name": "Brometo de rocurônio 10 mg/ml 5 ml", "active_ingredient": "rocurônio", "therapeutic_class": "BLOQUEADOR_NEUROMUSCULAR", "reference_price": "38.00", "route": "IV", "expected_phases": ["INTRA_OP"]},
+    {"code": "98000601", "name": "Citrato de fentanila 50 mcg/ml 10 ml", "active_ingredient": "fentanila", "therapeutic_class": "ANALGESICO_OPIOIDE", "reference_price": "12.00", "route": "IV", "expected_phases": ["INTRA_OP", "POST_OP"]},
+    {"code": "98000602", "name": "Sulfato de morfina 10 mg/ml", "active_ingredient": "morfina", "therapeutic_class": "ANALGESICO_OPIOIDE", "reference_price": "9.50", "route": "IV", "expected_phases": ["INTRA_OP", "POST_OP"]},
+
+    {"code": "98000701", "name": "Hemitartarato de norepinefrina 2 mg/ml 4 ml", "active_ingredient": "norepinefrina", "therapeutic_class": "VASOATIVO", "reference_price": "15.00", "route": "IV", "expected_phases": ["INTRA_OP", "POST_OP"], "combination_allowed": true},
+    {"code": "98000702", "name": "Cloridrato de dobutamina 12,5 mg/ml 20 ml", "active_ingredient": "dobutamina", "therapeutic_class": "VASOATIVO", "reference_price": "22.00", "route": "IV", "expected_phases": ["INTRA_OP", "POST_OP"], "combination_allowed": true},
+    {"code": "98000703", "name": "Cloridrato de amiodarona 50 mg/ml 3 ml", "active_ingredient": "amiodarona", "therapeutic_class": "ANTIARRITMICO", "reference_price": "8.00", "route": "IV"},
+    {"code": "98000801", "name": "Cefazolina sódica 1 g", "active_ingredient": "cefazolina", "therapeutic_class": "ANTIBIOTICO_PROFILATICO", "reference_price": "11.00", "route": "IV", "expected_phases": ["PRE_OP", "INTRA_OP", "POST_OP"]},
+
+    {"code": "98000901", "name": "Abciximabe 2 mg/ml 5 ml", "active_ingredient": "abciximabe", "therapeutic_class": "INIBIDOR_GP_IIB_IIIA", "equivalence_group": "INIBIDOR_GP_IIB_IIIA", "reference_price": "5000.00", "route": "IV", "expected_phases": ["INTRA_OP", "POST_OP"]},
+    {"code": "98000902", "name": "Cloridrato de tirofibana 0,25 mg/ml 50 ml", "active_ingredient": "tirofibana", "therapeutic_class": "INIBIDOR_GP_IIB_IIIA", "equivalence_group": "INIBIDOR_GP_IIB_IIIA", "reference_price": "650.00", "route": "IV", "expected_phases": ["INTRA_OP", "POST_OP"]}
+  ]
+}

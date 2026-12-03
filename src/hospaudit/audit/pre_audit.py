@@ -24,6 +24,7 @@ from hospaudit.domain.enums import (
 )
 from hospaudit.domain.models import Account, Authorization, BeneficiaryCard, Contract, Finding
 from hospaudit.rules_engine.anomaly import AI_RULE_CODE, AnomalyDetector, QuantityOutlierDetector
+from hospaudit.rules_engine.clinical_phase import assign_clinical_phases
 from hospaudit.rules_engine.engine import RuleHit, applicable_rules, evaluate
 from hospaudit.rules_engine.kinds import EvaluationContext, Hit
 from hospaudit.security import audit_trail
@@ -63,7 +64,9 @@ def run_pre_audit(session: Session, account_id: uuid.UUID, detector: AnomalyDete
         return  # idempotente: job reprocessado após já ter concluído
 
     auth, contract = _link_guide_and_contract(session, account)
-    ctx = EvaluationContext(account=account, items=list(account.items), authorization=auth)
+    items = list(account.items)
+    assign_clinical_phases(session, account, items)  # fase da cirurgia, quando não veio na conta
+    ctx = EvaluationContext(account=account, items=items, authorization=auth)
     rules = applicable_rules(session, contract, local_date(account.closed_at))
     rule_hits = evaluate(ctx, rules)
     ai_hits = (detector or QuantityOutlierDetector.from_settings()).suggest(session, ctx)

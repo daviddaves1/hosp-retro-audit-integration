@@ -92,6 +92,22 @@ class GlosaStatus(StrEnum):
         return self in (GlosaStatus.ACCEPTED, GlosaStatus.MAINTAINED)
 
 
+class ClinicalPhase(StrEnum):
+    """Fase da cirurgia em que o item foi usado (pré, intra ou pós-operatório)."""
+
+    PRE_OP = "PRE_OP"
+    INTRA_OP = "INTRA_OP"
+    POST_OP = "POST_OP"
+
+
+class SectorKind(StrEnum):
+    """Tipo de setor para inferir a fase: no cirúrgico é intraoperatório; na internação/UTI, a
+    data em relação ao procedimento principal separa o pré do pós."""
+
+    SURGICAL = "SURGICAL"
+    WARD = "WARD"
+
+
 class Milestone(StrEnum):
     """Marcos de tempo do RF19, usados para medir o tempo de faturamento."""
 

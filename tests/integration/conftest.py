@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -45,10 +44,10 @@ def actors(make_token: Callable[..., str]) -> Actors:
 def platform(client: Any, actors: Actors) -> dict[str, Any]:
     """Plataforma pronta: catálogo de regras, dois hospitais, contrato, carteirinha e guia."""
     from hospaudit.db import get_sessionmaker
-    from hospaudit.seed import load
+    from hospaudit.seed import load, read_catalog
 
     with get_sessionmaker()() as s, s.begin():
-        load(s, json.loads(CATALOG.read_text(encoding="utf-8")))
+        load(s, read_catalog(CATALOG))
     secrets = {}
     for code in (HOSPITAL_A, HOSPITAL_B):
         r = client.post(
