@@ -15,6 +15,7 @@ from hospaudit.db import DbSession
 from hospaudit.domain.enums import GlosaType, RuleScope, Severity
 from hospaudit.domain.models import Contract, Rule
 from hospaudit.errors import Conflict, NotFound
+from hospaudit.rules_engine.governance import ensure_human_review
 from hospaudit.rules_engine.kinds import KINDS, kinds_catalog
 from hospaudit.security import audit_trail
 from hospaudit.security.auth import AuditorOrGestorPrincipal, GestorPrincipal, Principal
@@ -40,6 +41,7 @@ class RuleBody(BaseModel):
     def _check(self) -> RuleBody:
         if self.valid_to and self.valid_to < self.valid_from:
             raise ValueError("valid_to anterior a valid_from")
+        ensure_human_review(self.severity, self.glosa_type)
         kind = KINDS.get(self.kind)
         if kind is None:
             raise ValueError(f"tipo de regra desconhecido: {self.kind}")

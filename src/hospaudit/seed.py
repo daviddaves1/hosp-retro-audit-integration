@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from hospaudit.db import get_sessionmaker
 from hospaudit.domain.enums import GlosaType, RulePrecedence, RuleScope, Severity
 from hospaudit.domain.models import Contract, Hospital, Rule
+from hospaudit.rules_engine.governance import ensure_human_review
 from hospaudit.rules_engine.kinds import KINDS
 from hospaudit.security import audit_trail
 
@@ -44,7 +45,11 @@ def load(session: Session, data: dict[str, Any]) -> dict[str, int]:
             session.add(Hospital(code=h["code"], name=h["name"]))
             counts["hospitals"] += 1
     session.flush()
-    for r in data.get("rules", []):
+    rules = data.get("rules", [])
+    # Valida o catálogo inteiro antes de gravar qualquer regra (a carga não passa pela API).
+    for r in rules:
+        ensure_human_review(Severity(r["severity"]), GlosaType(r["glosa_type"]))
+    for r in rules:
         scope = RuleScope(r["scope"])
         if session.scalar(select(Rule.id).where(Rule.code == r["code"], Rule.scope == scope)) is not None:
             continue

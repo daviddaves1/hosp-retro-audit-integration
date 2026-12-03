@@ -17,6 +17,10 @@ do beneficiário define qual regra vale (RN04).
   `ITEM_REQUIRES_PROCEDURE`.
 - **Regras** são linhas no banco: tipo + parâmetros validados + severidade (fatal/não fatal) + tipo
   de glosa (administrativa/assistencial) + escopo (nacional, operadora ou contrato) + vigência.
+- **Trava de governança:** regra `ASSISTENCIAL` nunca é `FATAL`. Glosa automática (`AUTO_FATAL`)
+  fica só para erro administrativo objetivo; julgamento clínico passa sempre pelo auditor. A API
+  (criação e nova versão) e a carga do catálogo recusam a combinação
+  (`rules_engine/governance.py`).
 - Editar = publicar nova versão; a anterior é desativada e preservada. Cada ocorrência guarda o
   código e a versão da regra que disparou.
 - Precedência (RN04): regra do contrato > (operadora × nacional, conforme `precedence` do contrato).
