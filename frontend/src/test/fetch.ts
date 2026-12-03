@@ -34,7 +34,12 @@ export function stubFetch(routes: Record<string, Fake | FakeHandler>): FetchCall
       return problem(404, 'Não encontrado')
     }
     const status = fake.status ?? 200
-    if (fake.body instanceof Blob) return new Response(fake.body, { status })
+    // o Response do Node 22 não lê o Blob do jsdom (sem stream()): passa os bytes
+    if (fake.body instanceof Blob)
+      return new Response(await fake.body.arrayBuffer(), {
+        status,
+        headers: { 'Content-Type': fake.body.type },
+      })
     if (status >= 400)
       return problem(status, (fake.body as { title?: string } | undefined)?.title ?? 'Erro')
     return new Response(fake.body === undefined ? null : JSON.stringify(fake.body), {

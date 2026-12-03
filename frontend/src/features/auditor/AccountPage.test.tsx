@@ -278,7 +278,8 @@ describe('download de anexo', () => {
     await downloadDocument(ACCOUNT_ID, 'd-1', 'laudo.pdf')
 
     expect(calls[0]?.auth).toBe('Bearer tok-1')
-    expect(createObjectURL).toHaveBeenCalledWith(expect.any(Blob))
+    // o Blob pode vir do Node ou do jsdom, conforme a versão: confere pelos bytes
+    expect(createObjectURL).toHaveBeenCalledWith(expect.objectContaining({ size: 8 }))
     expect(click).toHaveBeenCalledOnce()
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:anexo')
     setAuthHandlers({ getAccessToken: () => Promise.resolve(undefined), onUnauthorized: vi.fn() })

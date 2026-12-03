@@ -2,8 +2,8 @@
 #   push em qualquer branch (exceto main) → este workflow
 #   pull_request                          → este workflow (resultado aparece no PR)
 #   push na main e tags                   → o CD chama este workflow como portão antes de publicar
-# Etapas: lint/tipos → segurança → testes com PostgreSQL → imagem + varredura → subida do ambiente
-# completo com teste de ponta a ponta.
+# Etapas: lint/tipos → segurança → testes com PostgreSQL → frontend → imagem + varredura → subida
+# do ambiente completo com teste de ponta a ponta.
 # Todas as actions são fixadas por SHA de commit (proteção da cadeia de suprimentos);
 # o Dependabot mantém os SHAs atualizados.
 name: CI
@@ -25,6 +25,7 @@ concurrency:
 env:
   UV_VERSION: "0.11.32"
   PYTHON_VERSION: "3.13"
+  NODE_VERSION: "22"
 
 jobs:
   lint:
@@ -153,9 +154,44 @@ jobs:
             junit.xml
           retention-days: 14
 
+  frontend:
+    name: Frontend (lint, tipos, testes, build, dependências)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Dependências travadas (package-lock.json), sem scripts de instalação
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Assinaturas e procedência dos pacotes no registro do npm
+        run: npm audit signatures
+      - name: ESLint e Prettier
+        run: npm run lint
+      - name: Tipos (TypeScript)
+        run: npm run typecheck
+      - name: Tipos da API batem com o openapi.json
+        run: npm run gen:api:check
+      - name: Testes (Vitest)
+        run: npm test
+      - name: Build de produção
+        run: npm run build
+      - name: Vulnerabilidades nas dependências que vão para o navegador (qualquer severidade)
+        run: npm audit --omit=dev --audit-level=low
+      - name: Vulnerabilidades nas ferramentas de build e teste (alta ou crítica)
+        run: npm audit --audit-level=high
+
   image:
     name: Imagem Docker (build + varredura)
-    needs: [lint, security, test]
+    needs: [lint, security, test, frontend]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

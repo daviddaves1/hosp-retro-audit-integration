@@ -146,7 +146,7 @@ export async function downloadDocument(accountId: string, documentId: string, fi
     '/api/v1/audit/accounts/{account_id}/documents/{document_id}',
     { params: { path: { account_id: accountId, document_id: documentId } }, parseAs: 'blob' },
   )
-  if (error !== undefined || !response.ok || !(data instanceof Blob)) {
+  if (error !== undefined || !response.ok) {
     throw error instanceof ApiError ? error : toApiError(response.status, error)
   }
   saveBlob(data, filename)
