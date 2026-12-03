@@ -7,6 +7,8 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Unreleased]
 
+## [2.2.2] - 2026-12-03
+
 ### Fixed
 - Diálogos da interface com texto longo (justificativa, resposta à contestação) passavam da altura
   da tela, cortando o título e os botões sem permitir rolagem. Agora o diálogo para na altura da
