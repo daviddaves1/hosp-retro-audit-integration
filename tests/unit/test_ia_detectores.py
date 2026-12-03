@@ -9,16 +9,19 @@ from hospaudit.domain.enums import ClinicalPhase, ItemCategory
 from hospaudit.domain.models import AccountItem
 from hospaudit.rules_engine.anomaly import (
     AI_COST_CODE,
+    AI_PHASE_CODE,
     AI_REDUNDANCY_CODE,
+    PhaseHistory,
     brl,
     find_cost_alternatives,
+    find_phase_outliers,
     find_redundancies,
 )
 from hospaudit.rules_engine.drug_catalog import DrugCatalog, DrugInfo
 from tests.fixtures.contas import BASE_ITEMS
 
 D1, D2 = date(2026, 10, 10), date(2026, 10, 11)
-INTRA, POST = ClinicalPhase.INTRA_OP, ClinicalPhase.POST_OP
+PRE, INTRA, POST = ClinicalPhase.PRE_OP, ClinicalPhase.INTRA_OP, ClinicalPhase.POST_OP
 
 CATALOG = DrugCatalog(
     [
@@ -233,3 +236,124 @@ def test_sem_sugestao_de_custo():
 def test_opme_e_material_tambem_entram():
     for category in (ItemCategory.OPME, ItemCategory.MATERIAL):
         assert find_cost_alternatives([priced("ABC", "5000", category=category)], GP, **COST)
+
+
+# --- PhaseOutlierDetector ----------------------------------------------------------------------
+PH = DrugCatalog(
+    [
+        DrugInfo("PROT", "Protamina", "protamina", "REVERSOR", expected_phases=frozenset({INTRA})),
+        DrugInfo("ENO", "Enoxaparina", "enoxaparina", "ANTICOAG", expected_phases=frozenset({PRE, POST})),
+        DrugInfo("CEF", "Cefazolina", "cefazolina", "ATB"),  # sem fase esperada: qualquer fase
+    ]
+)
+PHASE = {"procedure": "P1", "min_samples": 5, "rare_share": 0.1, "mad_k": 3.5, "min_factor": 1.5}
+NO_HISTORY = PhaseHistory()
+
+
+def hist(*accounts: list[tuple[str, ClinicalPhase, str]]) -> PhaseHistory:
+    return PhaseHistory(tuple(tuple((c, p, Decimal(t)) for c, p, t in acc) for acc in accounts))
+
+
+def test_item_fora_da_fase_esperada_pelo_catalogo_sem_historico():
+    a, b = med(1, "PROT", "35.00", phase=POST), med(2, "PROT", "35.00", phase=POST, day=D2)
+    hits = find_phase_outliers([a, b], PH, NO_HISTORY, **PHASE)
+    assert len(hits) == 1  # mesmo código na mesma fase: uma sugestão com o valor somado
+    hit = hits[0]
+    assert hit.code == AI_PHASE_CODE and hit.item is a and hit.amount == Decimal("70.00")
+    assert hit.evidence["check"] == "EXPECTED_PHASE" and hit.evidence["expected_phases"] == ["INTRA_OP"]
+    assert [i["seq"] for i in hit.evidence["items"]] == [1, 2] and hit.evidence["total"] == "70.00"
+    assert "fase pós-operatória" in hit.message and "espera na fase intraoperatória" in hit.message
+    assert "R$ 70,00" in hit.message
+    enox = find_phase_outliers([med(3, "ENO", "46", phase=INTRA)], PH, NO_HISTORY, **PHASE)[0]
+    assert "espera na fase pré-operatória ou pós-operatória" in enox.message
+
+
+def test_sem_sugestao_de_fase():
+    cases = {
+        "na fase esperada": med(1, "PROT", "35", phase=INTRA),
+        "fase desconhecida": med(1, "PROT", "35"),
+        "catálogo sem fase esperada": med(1, "CEF", "11", phase=POST),
+        "fora do catálogo e sem histórico": med(1, "NAO", "999", phase=PRE),
+        "categoria fora do escopo": med(1, "PROT", "35", phase=POST, category=ItemCategory.TAXA),
+    }
+    for name, item in cases.items():
+        assert find_phase_outliers([item], PH, NO_HISTORY, **PHASE) == [], name
+
+
+def _cef_history(in_post: int, total: int = 10) -> PhaseHistory:
+    return hist(
+        *([("CEF", INTRA, "11")] for _ in range(total - in_post)),
+        *([("CEF", INTRA, "11"), ("CEF", POST, "11")] for _ in range(in_post)),
+    )
+
+
+def test_item_raro_na_fase_pelo_historico_do_procedimento():
+    item = med(1, "CEF", "11", phase=POST)
+    hit = find_phase_outliers([item], PH, _cef_history(in_post=1), **PHASE)[0]
+    assert hit.evidence["check"] == "RARE_IN_PHASE" and hit.amount == Decimal("11.00")
+    assert hit.evidence["history"] == {
+        "accounts_with_item": 10,
+        "accounts_in_phase": 1,
+        "per_phase": {"INTRA_OP": 10, "POST_OP": 1},
+        "share": 0.1,
+    }
+    assert "em 1 de 10 contas anteriores do procedimento P1" in hit.message
+    assert "(10%); o usual é a fase intraoperatória" in hit.message
+    # Acima da fatia rara (2 de 10) não sugere; com menos contas que a amostra mínima também não
+    assert find_phase_outliers([item], PH, _cef_history(in_post=2), **PHASE) == []
+    assert find_phase_outliers([item], PH, _cef_history(in_post=0, total=4), **PHASE) == []
+
+
+def test_fora_da_fase_esperada_prevalece_sobre_item_raro():
+    history = hist(*([("PROT", INTRA, "35")] for _ in range(10)))
+    hits = find_phase_outliers([med(1, "PROT", "35", phase=POST)], PH, history, **PHASE)
+    assert [h.evidence["check"] for h in hits] == ["EXPECTED_PHASE"]
+
+
+def test_historico_zera_a_fase_que_a_conta_nao_teve():
+    history = hist([("A", INTRA, "10"), ("B", INTRA, "5")], [("A", POST, "7")])
+    assert history.size == 2
+    assert history.phase_totals(INTRA) == [Decimal("15"), Decimal("0")]
+    assert history.code_phases("A") == (2, {INTRA: 1, POST: 1})
+
+
+def _intra_history(*totals: str) -> PhaseHistory:
+    return hist(*([("CEF", INTRA, t)] for t in totals))
+
+
+def test_custo_da_fase_acima_do_usual_vira_sugestao_da_conta():
+    history = _intra_history("1000", "1100", "900", "1000", "1050", "950")  # mediana 1000, MAD 50
+    items = [med(1, "CEF", "1200", phase=INTRA), med(2, "X1", "800", phase=INTRA)]
+    hits = find_phase_outliers(items, PH, history, **PHASE)
+    assert len(hits) == 1
+    hit = hits[0]
+    assert hit.item is None and hit.amount == Decimal("500.00")  # 2.000 - limite de 1,5 × mediana
+    ev = hit.evidence
+    assert (ev["check"], ev["clinical_phase"], ev["samples"]) == ("PHASE_COST", "INTRA_OP", 6)
+    assert (ev["median"], ev["mad"], ev["threshold"], ev["account_total"]) == (
+        "1000.00",
+        "50.00",
+        "1500.00",
+        "2000.00",
+    )
+    assert [i["seq"] for i in ev["top_items"]] == [1, 2]
+    assert "custo da fase intraoperatória (R$ 2.000,00" in hit.message
+    assert "mediana R$ 1.000,00, limite R$ 1.500,00, em 6 contas" in hit.message
+    assert "Maiores itens: CEF (R$ 1.200,00); X1 (R$ 800,00)" in hit.message
+    assert find_phase_outliers([med(1, "CEF", "1500", phase=INTRA)], PH, history, **PHASE) == []
+
+
+def test_custo_da_fase_usa_mad_quando_o_historico_varia_muito():
+    history = _intra_history("500", "1000", "1500", "1000", "2000", "1000")  # mediana 1000, MAD 250
+    # limite = 1000 + 3,5 × 1,4826 × 250 = 2.297,28 (acima de 1,5 × mediana)
+    hit = find_phase_outliers([med(1, "CEF", "2300", phase=INTRA)], PH, history, **PHASE)[0]
+    assert hit.evidence["threshold"] == "2297.28" and hit.amount == Decimal("2.72")
+    assert find_phase_outliers([med(1, "CEF", "2297", phase=INTRA)], PH, history, **PHASE) == []
+
+
+def test_custo_da_fase_exige_amostra_minima_e_fase_usual():
+    few = _intra_history("1000", "1000", "1000", "1000")
+    assert find_phase_outliers([med(1, "CEF", "9000", phase=INTRA)], PH, few, **PHASE) == []
+    # Fase normalmente vazia (mediana zero): não há custo usual para comparar
+    usual = _intra_history("1000", "1000", "1000", "1000", "1000")
+    assert find_phase_outliers([med(1, "NOVO", "9000", phase=PRE)], PH, usual, **PHASE) == []
