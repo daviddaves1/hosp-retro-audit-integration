@@ -58,6 +58,8 @@ O motivo da escolha (e o que muda em relação à proposta com Spring Boot) est�
 [fila no PostgreSQL](docs/architecture/ADR-002-fila-no-postgresql.md) ·
 [modelo de segurança](docs/architecture/ADR-003-modelo-de-seguranca.md) ·
 [motor de regras](docs/architecture/ADR-004-motor-de-regras.md) ·
+[pipeline de CI/CD](docs/architecture/ADR-005-pipeline-ci-cd.md) ·
+[observabilidade](docs/architecture/ADR-006-observabilidade-golden-signals.md) ·
 [inventário LGPD](docs/compliance/lgpd.md).
 
 Arquitetura hexagonal: o núcleo de auditoria só conhece o modelo canônico; cada sistema hospitalar
@@ -90,7 +92,7 @@ desenvolvimento, e exportada em [`docs/architecture/openapi.json`](docs/architec
 
 ## Como rodar
 
-### Testes
+### Testes (só precisa de um PostgreSQL)
 
 ```bash
 uv sync                                    # instala dependências travadas (uv.lock)
@@ -105,14 +107,23 @@ outro servidor: `HOSPAUDIT_TEST_DATABASE_URL=postgresql+psycopg://usuario:senha@
 ### Ambiente completo (Docker Compose)
 
 ```bash
-cd infra
-cp .env.example .env                       # troque as senhas e gere as três chaves (instrução no arquivo)
-./scripts/gen-dev-certs.sh                 # CA de dev + certificados do gateway, HOSP-A, HOSP-B e operadora
-docker compose up --build
+bash infra/scripts/gen-dev-env.sh          # infra/.env com senhas e chaves aleatórias (não sobrescreve)
+bash infra/scripts/gen-dev-certs.sh        # CA de dev + certificados do gateway, HOSP-A, HOSP-B e operadora
+docker compose -f infra/docker-compose.yml up --build
+```
+
+Para conferir tudo de uma vez (o mesmo que o CI faz na etapa "Subida da aplicação"): sobe o
+ambiente, roda o teste de ponta a ponta pelo gateway mTLS e derruba no final.
+
+```bash
+uv sync && bash infra/scripts/subida-e2e.sh   # KEEP=1 deixa o ambiente no ar
 ```
 
 Sobe PostgreSQL, Keycloak (`localhost:8080`, realm `hospaudit` já importado), migrações, catálogo
-inicial de regras, API, worker e o gateway mTLS em `https://localhost:8443`.
+inicial de regras, API, worker, o gateway mTLS em `https://localhost:8443`, o Prometheus em
+`http://localhost:9090` e o Grafana em `http://localhost:3000` (usuário `admin`, senha
+`GRAFANA_ADMIN_PASSWORD` do `infra/.env`), já com o painel **HospAudit — Golden Signals**. Se a
+porta 3000 ou 9090 já estiver ocupada, defina `GRAFANA_PORT` ou `PROMETHEUS_PORT` no `infra/.env`.
 
 Exemplo — hospital enviando uma conta (client credentials + certificado de cliente):
 
@@ -135,20 +146,36 @@ As senhas e segredos do realm de desenvolvimento estão em `infra/keycloak/realm
 
 ---
 
+## Observabilidade
+
+API e worker expõem métricas Prometheus organizadas pelos quatro Golden Signals: latência
+(histograma por rota), tráfego, erros (5xx) e saturação da fila de pré-auditoria (tamanho e espera
+do trabalho mais antigo). O Prometheus coleta pela rede interna (`/metrics` não passa pelo
+gateway), avalia alertas sobre os quatro sinais e o Grafana mostra o painel provisionado como
+código em `infra/observability/`. Justificativa de cada métrica em
+[ADR-006](docs/architecture/ADR-006-observabilidade-golden-signals.md).
+
+---
+
 ## CI/CD
+
+Integração Contínua em todo commit e todo PR; Entrega Contínua para produção (aprovação manual).
+A justificativa está em [ADR-005](docs/architecture/ADR-005-pipeline-ci-cd.md).
 
 | Workflow | Quando | O que faz |
 | --- | --- | --- |
-| `ci.yml` | todo PR (e como portão do CD) | ruff, mypy, gitleaks, bandit, pip-audit, SBOM CycloneDX, Trivy (arquivos), pytest com PostgreSQL e cobertura ≥ 85%, `alembic check`, upgrade/downgrade das migrações, build da imagem, Trivy (imagem) e smoke test não-root |
-| `cd.yml` | push na `main` → **staging**; tag `vX.Y.Z` → **produção** | roda o CI completo, publica a imagem no GHCR com SBOM e proveniência assinada (SLSA), varre a imagem publicada e faz deploy **por digest** via SSH com migração, health check e rollback automático |
+| `ci.yml` | push em qualquer branch, todo PR e como portão do CD | ruff, mypy, gitleaks, bandit, pip-audit, SBOM CycloneDX, Trivy (arquivos), pytest com PostgreSQL e cobertura ≥ 85%, `alembic check`, upgrade/downgrade das migrações, build da imagem, Trivy (imagem), smoke test não-root e **subida do ambiente completo** com teste de ponta a ponta |
+| `cd.yml` | push na `main`; tag `X.Y.Z` | roda o CI completo, publica a imagem no GHCR com SBOM e proveniência assinada (SLSA) e, numa tag, faz o deploy em **produção** por digest via SSH, com aprovação manual, migração, health check e rollback automático |
 | `codeql.yml` | PR, `main` e semanal | análise estática de segurança (Python e workflows) |
 | `dependabot.yml` | semanal | atualiza dependências Python, actions (SHAs) e imagens Docker |
 
-Todas as actions são fixadas por SHA de commit. Para o CD funcionar, configure em
-**Settings → Environments** os ambientes `staging` e `production` (este com *required reviewers*) e os
-secrets `DEPLOY_SSH_HOST`, `DEPLOY_SSH_USER`, `DEPLOY_SSH_KEY` e `DEPLOY_SSH_KNOWN_HOSTS`. No servidor,
-`/opt/hospaudit` precisa ter `docker-compose.prod.yml`, `nginx.conf`, `certs/`, `.env` e `.env.migrate`
-(modelos em `infra/deploy/`). A senha do dono do schema fica só no `.env.migrate`, lido apenas pela migração.
+Todas as actions são fixadas por SHA de commit. O deploy em produção roda numa VM com Docker
+(AWS EC2 no projeto), com PostgreSQL, Keycloak e observabilidade no mesmo compose, cada um num
+perfil que dá para trocar por serviço gerenciado. Ele fica desligado até a VM existir. O passo a
+passo (criar a máquina, `infra/deploy/preparar-servidor.sh`, secrets do environment `production`
+e a variável `PRODUCTION_DEPLOY_ENABLED`) está em
+[docs/operacao/producao-aws.md](docs/operacao/producao-aws.md). Para ensaiar a produção na
+própria máquina: `bash infra/deploy/ensaio-local.sh`.
 
 ---
 
@@ -166,6 +193,7 @@ secrets `DEPLOY_SSH_HOST`, `DEPLOY_SSH_USER`, `DEPLOY_SSH_KEY` e `DEPLOY_SSH_KNO
 │   ├── deploy/                 # Compose de servidor e script de deploy do CD
 │   ├── keycloak/               # Realm OIDC de desenvolvimento
 │   ├── nginx/                  # Gateway TLS/mTLS
+│   ├── observability/          # Prometheus (coleta e alertas) e Grafana (painel Golden Signals)
 │   ├── postgres/               # Papéis com privilégio mínimo
 │   ├── scripts/                # Geração de certificados de desenvolvimento
 │   └── seed/                   # Catálogo inicial de regras

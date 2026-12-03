@@ -10,11 +10,11 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PYTHON_DOWNLOADS=never \
     UV_PROJECT_ENVIRONMENT=/opt/venv
 WORKDIR /src
-# Dependências primeiro (camada em cache), travadas pelo uv.lock
-COPY pyproject.toml uv.lock README.md ./
-RUN uv sync --frozen --no-dev --no-install-project
-COPY src ./src
-RUN uv sync --frozen --no-dev --no-editable
+# Só as dependências travadas pelo uv.lock (com hashes), e só como wheels prontas: --locked falha se o
+# lock estiver desatualizado e --no-build proíbe compilar pacote a partir do código-fonte. O próprio
+# projeto não é empacotado: o código entra direto em /app/src (ver PYTHONPATH no estágio final).
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --no-dev --no-build --no-install-project
 
 FROM ${PYTHON_IMAGE} AS runtime
 LABEL org.opencontainers.image.title="hospaudit" \
@@ -29,15 +29,20 @@ RUN groupadd --gid 10001 app \
     && rm -rf /usr/local/lib/python3.*/ensurepip /root/.cache
 WORKDIR /app
 COPY --from=build /opt/venv /opt/venv
+COPY src ./src
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY infra/seed ./seed
+# PROMETHEUS_MULTIPROC_DIR: os processos do uvicorn (--workers) gravam as métricas em arquivos que a
+# coleta soma. Fica no /tmp, que nos composes é tmpfs (vazio a cada início do contêiner).
 ENV PATH=/opt/venv/bin:$PATH \
+    PYTHONPATH=/app/src \
+    PROMETHEUS_MULTIPROC_DIR=/tmp/prometheus \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     HOSPAUDIT_ENVIRONMENT=production
 USER 10001:10001
-EXPOSE 8000
+EXPOSE 8000 9101
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=2)"]
 CMD ["uvicorn", "hospaudit.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-server-header", "--workers", "2"]

@@ -7,6 +7,61 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-02
+
+Aplicação em produção na AWS (EC2), implantada pelo CD com aprovação manual.
+
+### Added
+- Produção numa VM com Docker (AWS EC2): compose de produção com PostgreSQL, Keycloak em modo produção e Prometheus/Grafana em perfis que podem ser trocados por serviços gerenciados; realm de produção sem segredos no repositório (valores gerados no servidor).
+- `infra/deploy/preparar-servidor.sh` (instala o Docker e gera segredos e certificados no servidor), `ensaio-local.sh` (ensaio da produção na própria máquina) e `verifica-producao.sh` (conferência do caminho público ao fim de cada deploy).
+- Guia `docs/operacao/producao-aws.md`.
+
+### Changed
+- O deploy envia a configuração do repositório a cada versão, roda a carga do catálogo e sobe todos os serviços dos perfis ativos; o servidor baixa a imagem do GHCR com o token temporário do job.
+- Gateway de produção expõe só `/realms/` e `/resources/` do Keycloak (console de administração e realm master ficam fora).
+
+### Fixed
+- Gateway de produção não subia em contêiner só leitura: todos os diretórios temporários do nginx ficam no `/tmp`.
+- Configurações de produção montadas como pastas (não arquivo a arquivo) e serviços com configuração montada recriados a cada deploy, para lerem a versão nova.
+
+## [2.0.0] - 2026-12-01
+
+Versão de manutenção e entrega: segurança da análise estática, pipeline de CI/CD com subida da
+aplicação, observabilidade e refatorações. Detalhes em `docs/manutencao/leitura-de-codigo-e-divida-tecnica.md`.
+
+### Added
+- CI em todo push (qualquer branch) e em todo PR; a `main` e as tags passam pelo CD, que roda o CI completo antes de publicar (ADR-005).
+- Etapa "Subida da aplicação": o ambiente completo sobe no runner com Docker Compose e `infra/scripts/e2e_smoke.py` testa o fluxo real pelo gateway mTLS, com tokens do Keycloak, e confere Prometheus e Grafana. O resultado aparece no resumo da execução.
+- `infra/scripts/subida-e2e.sh` e `infra/scripts/gen-dev-env.sh` para repetir localmente o que o CI faz.
+- Observabilidade pelos Golden Signals (ADR-006): latência e tráfego por rota, erros 5xx, trabalhos do worker por resultado e saturação da fila; Prometheus com alertas e Grafana com painel provisionado como código.
+- Documento de leitura de código por checklist, análise estática e quadro de dívida técnica.
+
+### Changed
+- Refatorações sem mudança de comportamento, com testes de caracterização:
+  - *Extract Function* em `run_pre_audit` (complexidade 19 → 6);
+  - *Consolidate Duplicate Conditional Fragments* + *Extract Function* em `parse_guide` (23 → 8);
+  - *Replace Conditional with Polymorphism* no despacho de trabalhos do worker;
+  - regra de acesso à conta encapsulada em `load_account_for_reading` e *Replace Magic Literal* nos indicadores da IA.
+- Staging passa a ser o ambiente efêmero do CI; o deploy em produção (SSH) roda em tags `X.Y.Z` ou `vX.Y.Z`, com aprovação manual, e só quando `PRODUCTION_DEPLOY_ENABLED=true`.
+- A imagem não empacota mais o projeto: o código vai para `/app/src` (`PYTHONPATH`) e o worker sobe com `python -m hospaudit.queue.worker`.
+- Dependabot ignora versão principal do PostgreSQL e do Keycloak, Python 3.14+ e as linhas ímpares (mainline) do nginx.
+- Versão do projeto alinhada às tags (`pyproject.toml`, `/health/ready` e OpenAPI diziam 0.1.0).
+
+### Fixed
+- `CORSMiddleware` passa a ser o middleware mais externo, como recomenda o SonarQube: cabeçalhos CORS valem para toda resposta, inclusive erros.
+- Versão mínima do FastAPI sobe para 0.121: `Depends(..., scope="function")`, usado em `db.py`, não existe nas versões anteriores.
+- A primeira varredura de prazos do worker roda logo no início (antes dependia de a máquina estar ligada há mais de 1 h).
+- Certificados de desenvolvimento com extensões completas (keyUsage e identificadores de chave): clientes Python 3.13 recusavam a CA antiga.
+- Teste da imagem no CI com `/tmp` em tmpfs, como nos composes.
+
+### Security
+- `HOSPAUDIT_DATABASE_URL` deixa de ter valor padrão no código (era uma URL sem senha) e passa a ser `SecretStr`; staging e produção recusam subir sem ela.
+- Validação do JWT sem leitura prévia do cabeçalho não verificado: a lista de algoritmos do `jwt.decode` é o único filtro.
+- A carga inicial (`python -m hospaudit.seed`) só aceita um arquivo `.json` existente.
+- Dependências travadas e sem compilação no CI e na imagem: `uv sync --locked --no-build --no-install-project` e `uv run --locked --no-build --no-sync`.
+
+## [1.0.0]
+
 ### Added
 - Backend completo em Python 3.13 + FastAPI + PostgreSQL (`src/hospaudit`), cobrindo RF01–RF22 e RNF01–RNF12.
 - Recepção de contas no formato canônico e via adaptador Tasy (versões 2018 e 2021), com rejeição motivada e reenvio idempotente.

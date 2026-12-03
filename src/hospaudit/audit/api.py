@@ -64,9 +64,7 @@ def detail(account_id: uuid.UUID, principal: AuditorOrGestorPrincipal, session: 
 def download_document(
     account_id: uuid.UUID, document_id: uuid.UUID, principal: AuditorOrGestorPrincipal, session: DbSession
 ) -> Response:
-    account = service._load_account(session, account_id)
-    if not principal.has(Role.GESTOR):
-        service._require_assignee(account, principal)
+    account = service.load_account_for_reading(session, principal, account_id)
     attachment, data = read_attachment(session, account_id=account.id, attachment_id=document_id)
     audit_trail.record(
         session,

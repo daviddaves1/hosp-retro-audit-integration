@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy import text
 
 from hospaudit import __version__
@@ -17,6 +17,7 @@ from hospaudit.db import DbSession
 from hospaudit.errors import install_error_handlers
 from hospaudit.ingestion.api import router as ingestion_router
 from hospaudit.logging_config import configure_logging
+from hospaudit.observability.metrics import CONTENT_TYPE, MetricsMiddleware, render_api_metrics
 from hospaudit.operadora.api import router as operadora_router
 from hospaudit.rules_engine.api import router as rules_router
 from hospaudit.security.middleware import RequestContextMiddleware
@@ -40,8 +41,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
         openapi_url="/openapi.json" if docs else None,
     )
+    # Ordem: o último adicionado é o mais externo.
+    #   CORS (mais externo, responde o preflight) → métricas → contexto/limite de corpo → rotas
     app.add_middleware(RequestContextMiddleware, max_body_bytes=MAX_BODY_BYTES)
+    if settings.metrics_enabled:
+        # Por fora do middleware de borda: mede também as respostas que ele recusa (413).
+        app.add_middleware(MetricsMiddleware)
     if settings.cors_allowed_origins:
+        # CORS por último: os cabeçalhos CORS valem para toda resposta, inclusive erros dos de dentro.
         app.add_middleware(
             CORSMiddleware,
             allow_origins=settings.cors_allowed_origins,
@@ -71,6 +78,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except Exception:
             return JSONResponse({"status": "unavailable"}, status_code=503)
         return JSONResponse({"status": "ok", "version": __version__})
+
+    if settings.metrics_enabled:
+
+        @app.get("/metrics", include_in_schema=False)
+        def metrics() -> Response:
+            return Response(render_api_metrics(), media_type=CONTENT_TYPE)
 
     return app
 

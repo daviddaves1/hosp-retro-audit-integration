@@ -1,12 +1,12 @@
 [project]
 name = "hospaudit"
-version = "0.1.0"
+version = "2.1.0"
 description = "Plataforma de pré-auditoria de contas hospitalares antes do XML TISS (integração hospital × operadora)"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.13,<3.14"
 dependencies = [
-    "fastapi>=0.115",
+    "fastapi>=0.121",  # Depends(scope=...) existe a partir da 0.121
     "uvicorn[standard]>=0.32",
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
@@ -19,6 +19,7 @@ dependencies = [
     "defusedxml>=0.7.1",
     "python-multipart>=0.0.18",
     "tzdata>=2024.1",
+    "prometheus-client>=0.21",
 ]
 
 [dependency-groups]

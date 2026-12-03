@@ -1,9 +1,22 @@
-# Compose dos servidores de staging/produção (copiado para /opt/hospaudit junto com um .env).
-# Diferenças em relação ao ambiente local:
-#   - imagem vem do GHCR por digest (HOSPAUDIT_IMAGE, definido pelo deploy.sh);
-#   - PostgreSQL e provedor OIDC são gerenciados fora deste compose (banco com backup e
-#     criptografia de disco; IdP corporativo ou Keycloak dedicado);
-#   - o gateway nginx com mTLS fica na frente, igual ao local, com certificados da CA da operadora.
+# Compose do servidor de produção (fica em /opt/hospaudit, enviado pelo deploy a cada versão).
+#
+# Uma VM só, com perfis que dá para desligar quando um serviço for para fora:
+#   banco            → PostgreSQL neste servidor (sem ele: banco gerenciado, ex. Amazon RDS)
+#   idp              → Keycloak neste servidor (sem ele: IdP corporativo da operadora)
+#   observabilidade  → Prometheus + Grafana (acesso só por túnel SSH)
+# Os perfis ativos ficam em COMPOSE_PROFILES no .env; trocar um serviço por um gerenciado é tirar o
+# perfil e trocar a URL no .env, sem mudar este arquivo nem o código.
+#
+# Segredos ficam em arquivos separados por serviço (todos com permissão 600, gerados por
+# scripts/servidor-bootstrap.sh): cada contêiner recebe só o que usa.
+#   .env           → aplicação (e variáveis do próprio compose)
+#   .env.migrate   → só a migração (senha do dono do schema)
+#   .env.postgres  → só o PostgreSQL
+#   .env.keycloak  → só o Keycloak
+#   .env.grafana   → só o Grafana
+#
+# Configurações são montadas como PASTAS, nunca arquivo a arquivo: o deploy substitui os arquivos e
+# uma montagem de arquivo único continuaria presa à versão antiga (ou quebraria no Docker Desktop).
 
 name: hospaudit
 
@@ -14,19 +27,74 @@ x-app: &app
   security_opt: ["no-new-privileges:true"]
   cap_drop: [ALL]
   env_file: [.env]
-  environment: &app-env
+  environment:
     HOSPAUDIT_ENVIRONMENT: ${HOSPAUDIT_ENVIRONMENT:-production}
     HOSPAUDIT_REQUIRE_CLIENT_CERT_BINDING: "true"
-  logging:
+  logging: &logs
     driver: json-file
     options: { max-size: "20m", max-file: "5" }
   networks: [backend]
 
 services:
+  postgres:
+    image: postgres:16-alpine
+    profiles: [banco]
+    env_file: [.env.postgres]
+    environment:
+      POSTGRES_DB: hospaudit
+      POSTGRES_USER: postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres:/docker-entrypoint-initdb.d:ro # papéis da aplicação + banco do Keycloak
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d hospaudit"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    security_opt: ["no-new-privileges:true"]
+    logging: *logs
+    restart: unless-stopped
+    networks: [backend]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8
+    profiles: [idp]
+    command: ["start", "--import-realm"]
+    env_file: [.env.keycloak]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      # TLS termina no gateway; o Keycloak anuncia a URL pública e confia nos X-Forwarded-* do nginx.
+      KC_HOSTNAME: https://${PUBLIC_HOST:?defina PUBLIC_HOST}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro # realm de produção (segredos vêm do .env.keycloak)
+    depends_on:
+      postgres: { condition: service_healthy, required: false }
+    deploy:
+      resources:
+        limits: { memory: 1G }
+    security_opt: ["no-new-privileges:true"]
+    logging: *logs
+    restart: unless-stopped
+    networks: [backend]
+
   migrate:
     <<: *app
     env_file: [.env, .env.migrate] # só a migração recebe a senha do dono do schema
     command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    profiles: [ops]
+
+  seed:
+    <<: *app
+    # Catálogo inicial de regras, versionado na imagem; a carga é idempotente.
+    command: ["python", "-m", "hospaudit.seed", "/app/seed/catalogo-inicial.json"]
     restart: "no"
     profiles: [ops]
 
@@ -39,7 +107,7 @@ services:
 
   worker:
     <<: *app
-    command: ["hospaudit-worker"]
+    command: ["python", "-m", "hospaudit.queue.worker"]
     healthcheck: { disable: true }
     restart: unless-stopped
     deploy:
@@ -47,16 +115,62 @@ services:
         limits: { cpus: "0.5", memory: 384M }
 
   gateway:
-    image: nginx:1.28-alpine
+    image: nginx:1.30-alpine
+    command: ["nginx", "-c", "/etc/nginx/hospaudit/nginx.conf", "-g", "daemon off;"]
     read_only: true
     tmpfs: [/tmp]
     volumes:
-      - ./nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./certs:/etc/nginx/certs:ro
-    ports: ["443:8443"]
+      - ./nginx:/etc/nginx/hospaudit:ro
+      - ./certs:/etc/nginx/certs:ro # só certificado e chave do servidor + CA (a chave da CA fica em pki/)
+    ports: ["${HTTPS_PORT:-443}:8443"]
     depends_on: [api]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logs
+    restart: unless-stopped
+    networks: [backend]
+
+  prometheus:
+    image: prom/prometheus:v3.5.3
+    profiles: [observabilidade]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./observability:/etc/prometheus:ro # prometheus.yml + alertas.yml
+      - promdata:/prometheus
+    ports: ["127.0.0.1:9090:9090"] # só no próprio servidor: acesse por túnel SSH
+    security_opt: ["no-new-privileges:true"]
+    logging: *logs
+    restart: unless-stopped
+    networks: [backend]
+
+  grafana:
+    image: grafana/grafana:12.4.12
+    profiles: [observabilidade]
+    env_file: [.env.grafana]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/hospaudit.json
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports: ["127.0.0.1:3000:3000"] # só no próprio servidor: acesse por túnel SSH
+    depends_on: [prometheus]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logs
     restart: unless-stopped
     networks: [backend]
 
 networks:
   backend: {}
+
+volumes:
+  pgdata: {}
+  promdata: {}
+  grafanadata: {}

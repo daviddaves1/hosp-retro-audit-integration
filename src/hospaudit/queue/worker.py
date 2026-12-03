@@ -10,9 +10,12 @@ import logging
 import signal
 import time
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 from types import FrameType
+from typing import Any
 
+from prometheus_client import start_http_server
 from sqlalchemy.orm import Session
 
 from hospaudit.audit.pre_audit import run_pre_audit
@@ -21,20 +24,38 @@ from hospaudit.db import get_sessionmaker
 from hospaudit.domain.enums import JobKind, JobStatus
 from hospaudit.domain.models import Job
 from hospaudit.logging_config import configure_logging
+from hospaudit.observability.metrics import WORKER_JOB_LATENCY, WORKER_JOBS, process_registry
 from hospaudit.queue import deadlines, delivery, jobs
 
 logger = logging.getLogger("hospaudit.worker")
 
 
+JobHandler = Callable[[Session, dict[str, Any]], object]
+
+
+def _pre_audit(session: Session, payload: dict[str, Any]) -> None:
+    run_pre_audit(session, uuid.UUID(payload["account_id"]))
+
+
+def _deliver_notification(session: Session, payload: dict[str, Any]) -> None:
+    delivery.deliver(session, uuid.UUID(payload["notification_id"]))
+
+
+def _deadline_scan(session: Session, payload: dict[str, Any]) -> None:
+    deadlines.scan(session)
+
+
+# Um tratador por tipo de trabalho. Tipo novo = uma função e uma entrada aqui; o teste
+# test_todo_tipo_de_job_tem_tratador garante que nenhum JobKind fica sem tratador.
+HANDLERS: dict[JobKind, JobHandler] = {
+    JobKind.PRE_AUDIT: _pre_audit,
+    JobKind.DELIVER_NOTIFICATION: _deliver_notification,
+    JobKind.DEADLINE_SCAN: _deadline_scan,
+}
+
+
 def _handle(session: Session, job: Job) -> None:
-    if job.kind is JobKind.PRE_AUDIT:
-        run_pre_audit(session, uuid.UUID(job.payload["account_id"]))
-    elif job.kind is JobKind.DELIVER_NOTIFICATION:
-        delivery.deliver(session, uuid.UUID(job.payload["notification_id"]))
-    elif job.kind is JobKind.DEADLINE_SCAN:
-        deadlines.scan(session)
-    else:  # pragma: no cover - enum fechado
-        raise ValueError(f"tipo de job desconhecido: {job.kind}")
+    HANDLERS[job.kind](session, job.payload)
 
 
 class _LostLock(Exception):
@@ -50,14 +71,17 @@ def process_batch(limit: int = 10) -> int:
         ]
     for job_id, kind, payload, attempts, max_attempts in claimed:
         job = Job(id=job_id, kind=kind, payload=payload, attempts=attempts, max_attempts=max_attempts)
+        started = time.perf_counter()
         try:
             with maker() as session, session.begin():
                 _handle(session, job)
                 if not jobs.complete(session, job_id, attempts):
                     raise _LostLock
+            WORKER_JOBS.labels(kind.value, "success").inc()
         except _LostLock:
             # Outro worker reservou o job depois que a trava expirou: desfaz tudo o que este fez.
             logger.warning("job %s: trava perdida para outro worker; resultado descartado", job_id)
+            WORKER_JOBS.labels(kind.value, "lost_lock").inc()
         except Exception as exc:
             logger.warning(
                 "job %s (%s) falhou na tentativa %s: %s", job_id, kind, attempts, type(exc).__name__
@@ -70,8 +94,11 @@ def process_batch(limit: int = 10) -> int:
                     else type(exc).__name__
                 )
                 status = jobs.fail(session, job, detail)
+            WORKER_JOBS.labels(kind.value, "dead" if status is JobStatus.DEAD else "retry").inc()
             if status is JobStatus.DEAD:
                 logger.error("job %s (%s) esgotou as tentativas e foi para DEAD", job_id, kind)
+        finally:
+            WORKER_JOB_LATENCY.labels(kind.value).observe(time.perf_counter() - started)
     return len(claimed)
 
 
@@ -107,8 +134,16 @@ def main() -> None:
     stopper = _Stopper()
     signal.signal(signal.SIGTERM, stopper)
     signal.signal(signal.SIGINT, stopper)
+    if settings.worker_metrics_port:
+        # Séries criadas zeradas: o painel mostra 0 (e não "sem dados") antes do primeiro trabalho.
+        for job_kind in JobKind:
+            WORKER_JOB_LATENCY.labels(job_kind.value)
+            for outcome in ("success", "retry", "dead", "lost_lock"):
+                WORKER_JOBS.labels(job_kind.value, outcome)
+        # Só na rede interna (o compose não publica esta porta); o Prometheus coleta daqui.
+        start_http_server(settings.worker_metrics_port, registry=process_registry())
     logger.info("worker iniciado (ambiente=%s)", settings.environment)
-    last_scan = 0.0
+    last_scan = float("-inf")  # primeira varredura logo no início (monotonic pode ser < intervalo)
     while not stopper.stop:
         try:
             if time.monotonic() - last_scan > settings.deadline_scan_interval_seconds:

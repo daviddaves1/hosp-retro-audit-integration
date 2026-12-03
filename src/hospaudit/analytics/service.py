@@ -10,7 +10,7 @@ from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session, aliased
 
 from hospaudit.domain.clock import LOCAL_TZ as TZ
-from hospaudit.domain.enums import AccountStatus, FindingStatus, GlosaStatus, Milestone
+from hospaudit.domain.enums import AccountStatus, FindingSource, FindingStatus, GlosaStatus, Milestone
 from hospaudit.domain.models import Account, AccountEvent, Baseline, Finding, Glosa
 
 EFFECTIVE = (GlosaStatus.ACCEPTED, GlosaStatus.MAINTAINED)
@@ -84,7 +84,8 @@ def summary(session: Session, start: date, end: date) -> dict[str, Any]:
         session.execute(
             select(Finding.status, func.count())
             .join(Account, Account.id == Finding.account_id)
-            .where(in_period, Finding.rule_code == "AI_QUANTITY_OUTLIER")
+            # Pela origem, não pelo código da regra: um detector novo de IA entra sem mudar aqui.
+            .where(in_period, Finding.source == FindingSource.AI)
             .group_by(Finding.status)
         ).all()
     )

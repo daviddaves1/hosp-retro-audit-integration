@@ -1,18 +1,22 @@
-# Entrega contínua:
-#   push na main  → CI completo → imagem publicada no GHCR (assinada com proveniência) → deploy em STAGING
-#   tag vX.Y.Z    → CI completo → imagem → deploy em PRODUÇÃO (exige aprovação no environment "production")
+# Entrega contínua (Continuous Delivery — ver docs/architecture/ADR-005-pipeline-ci-cd.md):
+#   push na main      → CI completo, com a subida efêmera do ambiente (staging) e teste de ponta a ponta
+#                       → imagem publicada no GHCR (SBOM + proveniência assinada)
+#   tag X.Y.Z/vX.Y.Z  → o mesmo, e depois deploy em PRODUÇÃO, que espera aprovação manual
 #
-# O mesmo digest testado é o que vai para o servidor (nada é reconstruído entre ambientes).
+# O mesmo digest publicado é o que vai para o servidor (nada é reconstruído entre ambientes).
 #
-# Configuração necessária no GitHub (Settings → Environments):
-#   staging    : secrets DEPLOY_SSH_HOST, DEPLOY_SSH_USER, DEPLOY_SSH_KEY, DEPLOY_SSH_KNOWN_HOSTS
-#   production : os mesmos secrets + "Required reviewers" (aprovação manual) + regra de tags v*
+# O deploy em produção só roda quando o servidor existir. Passo a passo em
+# docs/operacao/producao-aws.md. Resumo (Settings do repositório):
+#   Variables    : PRODUCTION_DEPLOY_ENABLED = true e PRODUCTION_URL = https://<ip-ou-dns>
+#   Environments : "production" com "Required reviewers" e os secrets DEPLOY_SSH_HOST,
+#                  DEPLOY_SSH_USER, DEPLOY_SSH_KEY e DEPLOY_SSH_KNOWN_HOSTS
+# Trocar de provedor (AWS, Azure, VM da faculdade) é preparar a VM nova e trocar esses secrets.
 name: CD
 
 on:
   push:
     branches: [main]
-    tags: ["v*.*.*"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+", "[0-9]+.[0-9]+.[0-9]+"]
 
 permissions:
   contents: read
@@ -85,33 +89,19 @@ jobs:
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
 
-  deploy-staging:
-    name: Deploy em staging
-    if: github.ref == 'refs/heads/main'
-    needs: publish
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    environment: staging
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Deploy por digest com migração e rollback automático
-        env:
-          IMAGE_REF: ${{ needs.publish.outputs.image }}@${{ needs.publish.outputs.digest }}
-          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
-          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
-        run: infra/deploy/deploy.sh
-
   deploy-production:
     name: Deploy em produção
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Desligado até existir servidor: o job aparece como "skipped" sem a variável.
+    if: startsWith(github.ref, 'refs/tags/') && vars.PRODUCTION_DEPLOY_ENABLED == 'true'
     needs: publish
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    environment: production # aprovação manual configurada no GitHub
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read # o servidor baixa a imagem do GHCR com o token temporário deste job
+    environment:
+      name: production # aprovação manual configurada no GitHub
+      url: ${{ vars.PRODUCTION_URL }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -123,4 +113,6 @@ jobs:
           DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
-        run: infra/deploy/deploy.sh
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash infra/deploy/deploy.sh

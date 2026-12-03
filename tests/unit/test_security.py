@@ -117,6 +117,20 @@ def test_producao_exige_chaves_fortes_e_https():
     assert KEY not in repr(ok)
 
 
+def test_producao_exige_url_do_banco(monkeypatch):
+    monkeypatch.delenv("HOSPAUDIT_DATABASE_URL", raising=False)
+    with pytest.raises(ValueError, match="HOSPAUDIT_DATABASE_URL"):
+        Settings(
+            environment="production",
+            oidc_issuer="https://idp/realms/x",
+            pseudonymization_key=KEY,
+            encryption_key=KEY,
+            audit_chain_key=KEY,
+        )
+    dev = Settings(environment="development")
+    assert dev.database_url is None  # sem padrão embutido no código
+
+
 def test_hash_da_trilha_muda_com_qualquer_campo():
     args = {
         "prev_hash": GENESIS,

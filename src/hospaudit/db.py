@@ -20,8 +20,10 @@ class Base(DeclarativeBase):
 @lru_cache
 def get_engine() -> Engine:
     settings = get_settings()
+    if settings.database_url is None:
+        raise RuntimeError("defina HOSPAUDIT_DATABASE_URL")
     return create_engine(
-        settings.database_url,
+        settings.database_url.get_secret_value(),
         pool_pre_ping=True,
         hide_parameters=True,  # parâmetros SQL (dados de saúde) nunca vão para logs/erros
         pool_size=10,
