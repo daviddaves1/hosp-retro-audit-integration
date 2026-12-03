@@ -11,9 +11,13 @@ from sqlalchemy import select
 
 from hospaudit.audit.pre_audit import run_pre_audit
 from hospaudit.db import get_sessionmaker
-from hospaudit.domain.enums import AccountStatus, ItemCategory
+from hospaudit.domain.enums import AccountStatus, ClinicalPhase, ItemCategory
 from hospaudit.domain.models import Account, AccountItem, DrugCatalogEntry, Hospital, SectorPhase
-from hospaudit.rules_engine.anomaly import CostEffectivenessDetector, TherapeuticRedundancyDetector
+from hospaudit.rules_engine.anomaly import (
+    CostEffectivenessDetector,
+    PhaseOutlierDetector,
+    TherapeuticRedundancyDetector,
+)
 from hospaudit.rules_engine.drug_catalog import DrugCatalog
 from hospaudit.seed import load, read_catalog
 from tests.fixtures.contas import BASE_ITEMS, HOSPITAL_A, _item, account_payload
@@ -142,44 +146,59 @@ ABCIXIMABE_INTRA = (
 )
 
 
-def _history_with(codes_per_account: list[str], procedure: str = "31102379") -> None:
-    """Contas finalizadas do mesmo procedimento, cada uma com o item de código informado."""
+HistItem = tuple[str, ClinicalPhase | None, str]  # (código, fase, total)
+
+
+def _history_accounts(
+    tag: str,
+    accounts: list[list[HistItem]],
+    procedure: str = "31102379",
+    status: AccountStatus = AccountStatus.FINALIZED,
+) -> None:
+    """Contas anteriores gravadas direto no banco para formar o histórico da IA."""
     with get_sessionmaker()() as s, s.begin():
         hospital = s.scalar(select(Hospital).where(Hospital.code == HOSPITAL_A))
-        for n, code in enumerate(codes_per_account):
+        for n, items in enumerate(accounts):
             acc = Account(
                 hospital_id=hospital.id,
-                external_id=f"HIST-{procedure}-{n}",
+                external_id=f"HIST-{tag}-{n}",
                 payload_sha256="0" * 64,
                 source_system="test",
-                guide_number=f"HC-{procedure}-{n}",
+                guide_number=f"H-{tag}-{n}",
                 card_hash=uuid.uuid4().bytes * 2,
                 card_last4="0000",
                 patient_ref_hash=uuid.uuid4().bytes * 2,
                 admission_at=datetime(2026, 9, 1, tzinfo=UTC),
                 discharge_at=datetime(2026, 9, 2, tzinfo=UTC),
-                closed_at=datetime(2026, 9, 5, tzinfo=UTC),
+                closed_at=datetime(2026, 9, 5, n, tzinfo=UTC),
                 care_type="INTERNACAO",
                 main_procedure_code=procedure,
                 cid_code="I21",
-                total_billed=Decimal("650"),
-                status=AccountStatus.FINALIZED,
+                total_billed=sum((Decimal(t) for _, _, t in items), Decimal("0")),
+                status=status,
                 rejection_reasons=[],
             )
             acc.items = [
                 AccountItem(
-                    seq=1,
+                    seq=seq,
                     category=ItemCategory.MEDICAMENTO,
                     code=code,
                     description=code,
                     performed_on=date(2026, 9, 1),
                     quantity=Decimal("1"),
-                    unit_price=Decimal("650"),
-                    total=Decimal("650"),
+                    unit_price=Decimal(total),
+                    total=Decimal(total),
                     counts_in_total=True,
+                    clinical_phase=phase,
                 )
+                for seq, (code, phase, total) in enumerate(items, 1)
             ]
             s.add(acc)
+
+
+def _history_with(codes_per_account: list[str], procedure: str = "31102379") -> None:
+    """Contas finalizadas do mesmo procedimento, cada uma com o item de código informado."""
+    _history_accounts(f"C{procedure}", [[(code, None, "650")] for code in codes_per_account], procedure)
 
 
 def _cost_findings(detail):
@@ -235,3 +254,69 @@ def test_conta_com_a_alternativa_barata_nao_gera_sugestao(client, actors, platfo
         client, actors, _with_items("CONTA-CUSTO-OK", tirofibana), CostEffectivenessDetector.from_settings()
     )
     assert _cost_findings(detail) == []
+
+
+# --- S2-IA-04: fase da cirurgia -----------------------------------------------------------------
+INTRA = ClinicalPhase.INTRA_OP
+PROTAMINA_POS_OP = (
+    ("MEDICAMENTO", "98000301", "Cloridrato de protamina 1.000 UI/ml", "2026-10-08", "1", "35.00", "35.00"),
+    {"sector": "Unidade de internacao"},
+)
+
+
+def _phase_findings(detail):
+    return [f for f in detail["findings"] if f["rule_code"] == "AI_PHASE_OUTLIER"]
+
+
+def test_item_fora_da_fase_esperada_vira_sugestao_sem_historico(client, actors, platform):
+    detail = _pre_audit_with(
+        client, actors, _with_items("CONTA-FASE-OUT", PROTAMINA_POS_OP), PhaseOutlierDetector.from_settings()
+    )
+    [finding] = _phase_findings(detail)  # sem histórico: só a checagem pelo catálogo
+    assert (finding["source"], finding["status"], finding["severity"], finding["glosa_type"]) == (
+        "AI",
+        "OPEN",
+        "NON_FATAL",
+        "ASSISTENCIAL",
+    )
+    protamina = next(i for i in detail["items"] if i["code"] == "98000301")
+    assert protamina["clinical_phase"] == "POST_OP"  # internação no dia seguinte à cirurgia
+    assert finding["item_id"] == protamina["id"] and Decimal(finding["suggested_amount"]) == Decimal("35.00")
+    assert finding["evidence"]["check"] == "EXPECTED_PHASE"
+    assert finding["evidence"]["expected_phases"] == ["INTRA_OP"]
+    assert "fase pós-operatória" in finding["message"]
+
+
+def test_custo_da_fase_compara_so_contas_validas_do_mesmo_procedimento(client, actors, platform):
+    six = [[("98000999", INTRA, "10.00")] for _ in range(6)]
+    _history_accounts("OK", six)
+    _history_accounts("OUTRO-PROC", six, procedure="40000000")
+    _history_accounts("EM-REVISAO", six, status=AccountStatus.PENDING_REVIEW)
+    _history_accounts("SEM-FASE", [[("98000999", None, "10.00")] for _ in range(6)])
+    detail = _pre_audit_with(
+        client, actors, _with_items("CONTA-FASE-CUSTO"), PhaseOutlierDetector.from_settings()
+    )
+    [finding] = _phase_findings(detail)
+    ev = finding["evidence"]
+    assert finding["item_id"] is None and ev["check"] == "PHASE_COST"
+    assert (ev["clinical_phase"], ev["samples"], ev["median"], ev["threshold"]) == (
+        "INTRA_OP",
+        6,
+        "10.00",
+        "15.00",
+    )
+    intra_total = sum(
+        Decimal(i["total"])
+        for i in detail["items"]
+        if i["clinical_phase"] == "INTRA_OP" and i["category"] in ("MEDICAMENTO", "MATERIAL", "OPME")
+    )
+    assert Decimal(ev["account_total"]) == intra_total
+    assert Decimal(finding["suggested_amount"]) == intra_total - Decimal("15.00")
+
+
+def test_historico_da_fase_respeita_o_limite_de_contas(client, actors, platform):
+    _history_accounts("LIM", [[("98000999", INTRA, "10.00")] for _ in range(6)])
+    limited = PhaseOutlierDetector.from_settings()
+    limited.history_limit = 4  # abaixo da amostra mínima: sem comparação de custo
+    detail = _pre_audit_with(client, actors, _with_items("CONTA-FASE-LIM"), limited)
+    assert _phase_findings(detail) == []

@@ -9,6 +9,9 @@ sugestão traz a evidência numérica e o motivo legível, e nunca vira glosa se
   classe terapêutica no mesmo dia e fase, quando bastava um. Usa o catálogo; dispensa histórico.
 - ``CostEffectivenessDetector`` (``AI_COST_ALTERNATIVE``): item caro com equivalente mais barato no
   catálogo. Dispensa histórico; quando há, mostra o quanto a alternativa é usada no procedimento.
+- ``PhaseOutlierDetector`` (``AI_PHASE_OUTLIER``): item fora da fase da cirurgia esperada pelo catálogo
+  (dispensa histórico), item raro naquela fase no histórico do procedimento e custo da fase acima do
+  usual (mediana + k × MAD), os dois últimos só com amostra mínima.
 
 Tudo é genérico: as classes, equivalências e fases vêm do catálogo (dado). Nenhum ``if`` por
 especialidade ou CID; outra área entra só com dados novos.
@@ -20,14 +23,14 @@ de "sugestão explicável + decisão humana".
 from __future__ import annotations
 
 import statistics
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from hospaudit.config import get_settings
@@ -39,6 +42,7 @@ from hospaudit.rules_engine.kinds import EvaluationContext, Hit, money
 AI_RULE_CODE = "AI_QUANTITY_OUTLIER"
 AI_REDUNDANCY_CODE = "AI_THERAPEUTIC_REDUNDANCY"
 AI_COST_CODE = "AI_COST_ALTERNATIVE"
+AI_PHASE_CODE = "AI_PHASE_OUTLIER"
 
 PHASE_LABEL = {
     ClinicalPhase.PRE_OP: "pré-operatória",
@@ -336,4 +340,265 @@ class CostEffectivenessDetector:
             min_saving=self.min_saving,
             usage=_group_usage(session, ctx.account),
             min_samples=self.min_samples,
+        )
+
+
+# --- Fase da cirurgia ---------------------------------------------------------------------------
+_PHASE_CATEGORIES = (ItemCategory.MEDICAMENTO, ItemCategory.MATERIAL, ItemCategory.OPME)
+_MAD_TO_SIGMA = Decimal("1.4826")  # MAD escalado para equivaler ao desvio-padrão numa distribuição normal
+
+PhasedItem = tuple[str, ClinicalPhase, Decimal]  # (código, fase, total)
+
+
+@dataclass(frozen=True)
+class PhaseHistory:
+    """Contas anteriores do mesmo procedimento: por conta, os itens com fase conhecida."""
+
+    accounts: tuple[tuple[PhasedItem, ...], ...] = ()
+
+    @property
+    def size(self) -> int:
+        return len(self.accounts)
+
+    def code_phases(self, code: str) -> tuple[int, Counter[ClinicalPhase]]:
+        """(contas que usaram o código, quantas dessas o usaram em cada fase)."""
+        with_code = 0
+        per_phase: Counter[ClinicalPhase] = Counter()
+        for items in self.accounts:
+            phases = {phase for c, phase, _ in items if c == code}
+            if phases:
+                with_code += 1
+                per_phase.update(phases)
+        return with_code, per_phase
+
+    def phase_totals(self, phase: ClinicalPhase) -> list[Decimal]:
+        """Custo de cada conta na fase (zero quando a conta não teve item nela)."""
+        return [sum((t for _, p, t in items if p is phase), Decimal("0")) for items in self.accounts]
+
+    @classmethod
+    def load(cls, session: Session, account: Account, limit: int) -> PhaseHistory:
+        phased = (
+            AccountItem.clinical_phase.is_not(None),
+            AccountItem.category.in_(_PHASE_CATEGORIES),
+        )
+        recent = (
+            select(Account.id)
+            .where(
+                Account.main_procedure_code == account.main_procedure_code,
+                Account.status.in_(_HISTORY_STATUSES),
+                Account.id != account.id,
+                exists().where(AccountItem.account_id == Account.id, *phased),
+            )
+            .order_by(Account.closed_at.desc(), Account.id)
+            .limit(limit)
+        )
+        rows = session.execute(
+            select(AccountItem.account_id, AccountItem.code, AccountItem.clinical_phase, AccountItem.total)
+            .where(AccountItem.account_id.in_(recent), *phased)
+            .order_by(AccountItem.account_id, AccountItem.seq)
+        )
+        by_account: dict[object, list[PhasedItem]] = defaultdict(list)
+        for account_id, code, phase, total in rows:
+            by_account[account_id].append((code, cast(ClinicalPhase, phase), total))  # NOT NULL no filtro
+        return cls(tuple(tuple(items) for items in by_account.values()))
+
+
+def _phase_list(phases: frozenset[ClinicalPhase]) -> str:
+    labels = [PHASE_LABEL[p] for p in ClinicalPhase if p in phases]
+    return labels[0] if len(labels) == 1 else ", ".join(labels[:-1]) + " ou " + labels[-1]
+
+
+def _usual_phases(per_phase: Counter[ClinicalPhase]) -> str:
+    return _phase_list(frozenset(p for p, n in per_phase.items() if n == max(per_phase.values())))
+
+
+def find_phase_outliers(
+    items: Sequence[AccountItem],
+    catalog: DrugCatalog,
+    history: PhaseHistory,
+    *,
+    procedure: str,
+    min_samples: int,
+    rare_share: float,
+    mad_k: float,
+    min_factor: float,
+) -> list[Hit]:
+    """Itens fora da fase esperada ou raros na fase, e fases com custo acima do usual.
+
+    Itens sem fase conhecida ficam de fora (a fase não é inventada). Os itens do mesmo código na
+    mesma fase viram uma sugestão só, com o valor somado.
+    """
+    groups: dict[tuple[str, ClinicalPhase], list[AccountItem]] = defaultdict(list)
+    for item in items:
+        if item.clinical_phase is not None and item.category in _PHASE_CATEGORIES:
+            groups[(item.code, item.clinical_phase)].append(item)
+
+    hits: list[Hit] = []
+    for (code, phase), group in sorted(groups.items(), key=lambda g: (g[0][0], g[0][1].value)):
+        hit = _expected_phase_hit(code, phase, group, catalog) or _rare_in_phase_hit(
+            code, phase, group, history, procedure=procedure, min_samples=min_samples, rare_share=rare_share
+        )
+        if hit is not None:
+            hits.append(hit)
+
+    if history.size >= min_samples:
+        for phase in ClinicalPhase:
+            phase_items = [i for (_, p), group in groups.items() if p is phase for i in group]
+            if phase_items:
+                hit = _phase_cost_hit(
+                    phase, phase_items, history, procedure=procedure, mad_k=mad_k, min_factor=min_factor
+                )
+                if hit is not None:
+                    hits.append(hit)
+    return hits
+
+
+def _group_evidence(code: str, phase: ClinicalPhase, group: list[AccountItem]) -> dict[str, Any]:
+    return {
+        "code": code,
+        "clinical_phase": phase.value,
+        "total": str(sum((i.total for i in group), Decimal("0"))),
+        "items": [_item_evidence(i) for i in sorted(group, key=lambda i: i.seq)],
+    }
+
+
+def _expected_phase_hit(
+    code: str, phase: ClinicalPhase, group: list[AccountItem], catalog: DrugCatalog
+) -> Hit | None:
+    drug = catalog.get(code)
+    if drug is None or not drug.expected_phases or phase in drug.expected_phases:
+        return None
+    first, total = group[0], sum((i.total for i in group), Decimal("0"))
+    return Hit(
+        f"Sugestão da IA: {first.description} ({drug.active_ingredient}) foi cobrado na fase "
+        f"{PHASE_LABEL[phase]}, mas o catálogo o espera na fase {_phase_list(drug.expected_phases)}. "
+        f"Valor nessa fase: {brl(total)}. Confirme na prescrição e na descrição cirúrgica se o uso "
+        "nessa fase foi indicado.",
+        money(total),
+        first,
+        {
+            "check": "EXPECTED_PHASE",
+            **_group_evidence(code, phase, group),
+            "active_ingredient": drug.active_ingredient,
+            "expected_phases": sorted(p.value for p in drug.expected_phases),
+            "source": "catálogo farmacológico",
+        },
+        code=AI_PHASE_CODE,
+    )
+
+
+def _rare_in_phase_hit(
+    code: str,
+    phase: ClinicalPhase,
+    group: list[AccountItem],
+    history: PhaseHistory,
+    *,
+    procedure: str,
+    min_samples: int,
+    rare_share: float,
+) -> Hit | None:
+    with_code, per_phase = history.code_phases(code)
+    if with_code < min_samples:
+        return None
+    in_phase = per_phase.get(phase, 0)
+    share = in_phase / with_code
+    if share > rare_share:
+        return None
+    first, total = group[0], sum((i.total for i in group), Decimal("0"))
+    return Hit(
+        f"Sugestão da IA: {first.description} foi cobrado na fase {PHASE_LABEL[phase]}, onde apareceu "
+        f"em {in_phase} de {with_code} contas anteriores do procedimento {procedure} que usaram o item "
+        f"({round(100 * share)}%); o usual é a fase {_usual_phases(per_phase)}. Valor nessa fase: "
+        f"{brl(total)}. Confirme na prescrição se o uso nessa fase foi indicado.",
+        money(total),
+        first,
+        {
+            "check": "RARE_IN_PHASE",
+            **_group_evidence(code, phase, group),
+            "history": {
+                "accounts_with_item": with_code,
+                "accounts_in_phase": in_phase,
+                "per_phase": {p.value: per_phase[p] for p in ClinicalPhase if per_phase[p]},
+                "share": round(share, 4),
+            },
+            "thresholds": {"rare_share": rare_share, "min_samples": min_samples},
+        },
+        code=AI_PHASE_CODE,
+    )
+
+
+def _phase_cost_hit(
+    phase: ClinicalPhase,
+    phase_items: list[AccountItem],
+    history: PhaseHistory,
+    *,
+    procedure: str,
+    mad_k: float,
+    min_factor: float,
+) -> Hit | None:
+    totals = history.phase_totals(phase)
+    median = statistics.median(totals)
+    if median <= 0:
+        return None  # fase normalmente vazia: os itens dela já passam pela checagem de item raro
+    mad = statistics.median([abs(t - median) for t in totals])
+    threshold = money(
+        max(median + Decimal(str(mad_k)) * _MAD_TO_SIGMA * mad, median * Decimal(str(min_factor)))
+    )
+    account_total = sum((i.total for i in phase_items), Decimal("0"))
+    if account_total <= threshold:
+        return None
+    top = sorted(phase_items, key=lambda i: (-i.total, i.seq))[:5]
+    biggest = "; ".join(f"{i.description} ({brl(i.total)})" for i in top[:3])
+    return Hit(
+        f"Sugestão da IA: o custo da fase {PHASE_LABEL[phase]} ({brl(account_total)} em medicamentos, "
+        f"materiais e OPME) está acima do usual para o procedimento {procedure} (mediana "
+        f"{brl(median)}, limite {brl(threshold)}, em {len(totals)} contas). Maiores itens: "
+        f"{biggest}. Confirme pela descrição cirúrgica e pela evolução clínica.",
+        money(account_total - threshold),
+        None,
+        {
+            "check": "PHASE_COST",
+            "clinical_phase": phase.value,
+            "account_total": str(money(account_total)),
+            "samples": len(totals),
+            "median": str(money(median)),
+            "mad": str(money(mad)),
+            "threshold": str(threshold),
+            "thresholds": {"mad_k": mad_k, "min_factor": min_factor},
+            "top_items": [_item_evidence(i) for i in top],
+        },
+        code=AI_PHASE_CODE,
+    )
+
+
+@dataclass
+class PhaseOutlierDetector:
+    min_samples: int
+    rare_share: float
+    mad_k: float
+    min_factor: float
+    history_limit: int
+
+    @classmethod
+    def from_settings(cls) -> PhaseOutlierDetector:
+        s = get_settings()
+        return cls(
+            min_samples=s.anomaly_min_samples,
+            rare_share=s.ai_phase_rare_share,
+            mad_k=s.ai_phase_cost_mad_k,
+            min_factor=s.ai_phase_cost_min_factor,
+            history_limit=s.ai_phase_history_limit,
+        )
+
+    def suggest(self, session: Session, ctx: EvaluationContext) -> list[Hit]:
+        codes = (i.code for i in ctx.items if i.category in _PHASE_CATEGORIES)
+        return find_phase_outliers(
+            ctx.items,
+            DrugCatalog.load(session, codes),
+            PhaseHistory.load(session, ctx.account, self.history_limit),
+            procedure=ctx.account.main_procedure_code,
+            min_samples=self.min_samples,
+            rare_share=self.rare_share,
+            mad_k=self.mad_k,
+            min_factor=self.min_factor,
         )
